@@ -163,3 +163,21 @@ Entries marked OPEN are waiting on an answer and must not be built on.
   mock run can never put a tone into a real show.
 - Host voice for Telugu: `kavitha_te_conversation`, picked by the developer
   from an audition of three (Kavitha, Pooja, Charan).
+
+## D19. Changes after the first live phone test (26 Dec 2026)
+
+- A note sent after the show is built does not update it. The developer
+  chose to leave this: in phase 2 a late note belongs to the next day's
+  show. The rebuild button stays as it was.
+- Clips: the end moves to the end of a sentence, up to 12 seconds, with
+  0.35 s of padding and a fade. Reason: three of four live clips had been
+  hard-cut at exactly 8 seconds.
+- English is added both ways for the demo: a note says which language it is
+  spoken in (Telugu or English), and every show gets a Telugu and an English
+  variant. Cost per show roughly doubles to about ₹5.
+- A script answer that is not JSON is retried once, like an invalid script.
+  Seen live: about one answer in four is unusable.
+- English host voice: `simran_en_conversation` is a placeholder until the
+  developer picks from the audition.
+- Script model for Telugu: OPEN between `sarvam-105b` and
+  `sarvam-105b-conversations`; the developer is comparing them.

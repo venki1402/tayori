@@ -1,5 +1,6 @@
 import { errorResponse } from "@/lib/api-errors";
-import { DEMO_GROUP_ID, DEMO_LANG, MAX_BUILDS_PER_SHOW } from "@/lib/demo";
+import { DEMO_GROUP_ID, DEMO_LANGS, MAX_BUILDS_PER_SHOW } from "@/lib/demo";
+import { LANGUAGES } from "@/lib/languages";
 import { requirePasscode } from "@/lib/guard";
 import { istDate } from "@/lib/pipeline/dates";
 import type { Manifest } from "@/lib/pipeline/episode";
@@ -14,6 +15,8 @@ export async function GET(request: Request) {
   try {
     const db = supabaseAdmin();
     const showDate = istDate();
+    const asked = new URL(request.url).searchParams.get("lang");
+    const lang = DEMO_LANGS.find((l) => l === asked) ?? DEMO_LANGS[0]!;
     const episode = await db
       .from("episodes")
       .select("id, status, build_count")
@@ -29,6 +32,8 @@ export async function GET(request: Request) {
 
     const base = {
       showDate,
+      lang,
+      languages: LANGUAGES.filter((l) => DEMO_LANGS.includes(l.code)),
       noteCount: notes.count ?? 0,
       status: (episode.data?.status as string | undefined) ?? "none",
       rebuildsLeft: Math.max(0, MAX_BUILDS_PER_SHOW - Number(episode.data?.build_count ?? 0)),
@@ -39,7 +44,7 @@ export async function GET(request: Request) {
       .from("episode_variants")
       .select("manifest")
       .eq("episode_id", episode.data.id)
-      .eq("language", DEMO_LANG)
+      .eq("language", lang)
       .maybeSingle();
     const manifest = variant.data?.manifest as Manifest | undefined;
     if (!manifest) return Response.json({ ...base, status: "failed" });

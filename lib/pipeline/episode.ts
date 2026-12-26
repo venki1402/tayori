@@ -1,7 +1,7 @@
 import { tone } from "@/lib/audio/ffmpeg";
 import { HOST_VOICE, MAX_BUILDS_PER_SHOW } from "@/lib/demo";
 import type { Lang } from "@/lib/languages";
-import { chat, speak } from "@/lib/sarvam";
+import { SarvamError, chat, speak } from "@/lib/sarvam";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { SCRIPT_SCHEMA, validateScript, type ScriptSegment } from "./script";
 
@@ -15,7 +15,7 @@ export type BuildResult =
   | { status: "ready"; reused: boolean; episodeId: string }
   | { status: "empty" | "building" | "limit" };
 
-type NoteRow = {
+export type NoteRow = {
   id: string;
   transcript: string;
   gist_en: string;
@@ -25,14 +25,16 @@ type NoteRow = {
   speaker: string;
 };
 
+const SCRIPT_MODEL = "sarvam-105b" as const;
 const STALE_BUILD_MS = 5 * 60 * 1000;
-const LANGUAGE_NAMES: Partial<Record<Lang, string>> = { "te-IN": "Telugu" };
+const LANGUAGE_NAMES: Partial<Record<Lang, string>> = { "te-IN": "Telugu", "en-IN": "Indian English" };
 
 function scriptSystem(language: string, groupName: string): string {
   return `You are the warm, lively host of a short daily radio show for one family, "${groupName}".
 Family members sent short voice notes. You introduce each note, then the note itself is played, then you react briefly and move on.
 
-Write the whole show in ${language}, in ${language} script, the way a friendly radio host speaks at home: simple, spoken, affectionate, a little playful. Write names in ${language} script too. No English words unless the family used them. No emojis, no stage directions.
+The notes can be in any Indian language or English. Whatever language a note is in, you speak ${language}.
+Write the whole show in ${language}, in its own script, the way a friendly radio host speaks at home: simple, spoken, affectionate, a little playful. Write names in that script too. Do not mix in words from other languages unless the family used them. No emojis, no stage directions.
 
 Return JSON: a list of segments in the order they air.
 - A host segment has type "host", your spoken line in "text", and "note" empty.
@@ -56,36 +58,47 @@ function scriptUser(notes: NoteRow[]): string {
     .join("\n\n");
 }
 
-async function writeScript(
+export async function writeScript(
   notes: NoteRow[],
   lang: Lang,
   groupName: string,
   episodeId: string,
+  model: "sarvam-105b" | "sarvam-105b-conversations" = SCRIPT_MODEL,
 ): Promise<ScriptSegment[]> {
   const keys = notes.map((_, i) => `n${i + 1}`);
   let reason = "";
   // At most two paid attempts: the first, and one retry if the shape is wrong.
   for (let attempt = 1; attempt <= 2; attempt++) {
-    const raw = await chat<unknown>(
-      {
-        system: scriptSystem(LANGUAGE_NAMES[lang] ?? lang, groupName),
-        user: scriptUser(notes),
-        schema: SCRIPT_SCHEMA,
-        maxTokens: 1500,
-        temperature: 0.7,
-        mock: () => ({
-          segments: [
-            { type: "host", text: "నమస్కారం! ఈరోజు మన కుటుంబ కబుర్లు విందాం.", note: "" },
-            ...keys.flatMap((key, i) => [
-              { type: "host", text: `ఇప్పుడు ${notes[i]!.speaker} ఏం చెప్పారో విందాం.`, note: "" },
-              { type: "clip", text: "", note: key },
-            ]),
-            { type: "host", text: "ఈరోజుకి ఇంతే. రేపు మళ్ళీ కలుద్దాం!", note: "" },
-          ],
-        }),
-      },
-      { ref: `episode:${episodeId}:script:${lang}:${attempt}` },
-    );
+    let raw: unknown;
+    try {
+      raw = await chat<unknown>(
+        {
+          system: scriptSystem(LANGUAGE_NAMES[lang] ?? lang, groupName),
+          user: scriptUser(notes),
+          schema: SCRIPT_SCHEMA,
+          maxTokens: 1500,
+          temperature: 0.7,
+          model,
+          mock: () => ({
+            segments: [
+              { type: "host", text: "నమస్కారం! ఈరోజు మన కుటుంబ కబుర్లు విందాం.", note: "" },
+              ...keys.flatMap((key, i) => [
+                { type: "host", text: `ఇప్పుడు ${notes[i]!.speaker} ఏం చెప్పారో విందాం.`, note: "" },
+                { type: "clip", text: "", note: key },
+              ]),
+              { type: "host", text: "ఈరోజుకి ఇంతే. రేపు మళ్ళీ కలుద్దాం!", note: "" },
+            ],
+          }),
+        },
+        { ref: `episode:${episodeId}:script:${lang}:${attempt}` },
+      );
+    } catch (err) {
+      // An answer that is not JSON (no HTTP status) counts as a bad script
+      // and uses up an attempt. Anything else, such as the cap, stops here.
+      if (!(err instanceof SarvamError) || err.status !== undefined) throw err;
+      reason = err.message;
+      continue;
+    }
     const checked = validateScript(raw, keys);
     if (checked.ok) return checked.segments;
     reason = checked.reason;
@@ -96,17 +109,19 @@ async function writeScript(
 /**
  * Builds the show for one group and date. Safe to call twice: a ready show
  * is returned as it is unless force is set, and forced rebuilds are capped.
- * Both the schedule (phase 2) and the owner's button call this.
+ * Makes one variant per language. Both the schedule (phase 2) and the
+ * owner's button call this.
  */
 export async function buildEpisode(
   groupId: string,
   showDate: string,
-  lang: Lang,
+  langs: Lang[],
   opts: { force?: boolean } = {},
 ): Promise<BuildResult> {
   const db = supabaseAdmin();
-  const voice = HOST_VOICE[lang];
-  if (!voice) throw new Error(`no host voice chosen for ${lang}`);
+  for (const lang of langs) {
+    if (!HOST_VOICE[lang]) throw new Error(`no host voice chosen for ${lang}`);
+  }
 
   // Claim the build. The unique key on (group, date) means two callers
   // cannot both insert; the loser falls through to the existing row.
@@ -178,37 +193,42 @@ export async function buildEpisode(
       return { status: "empty" };
     }
 
-    const script = await writeScript(notes, lang, group.data.name as string, episodeId);
+    // One variant per listening language. They share the same member clips;
+    // only the host's script and speech differ.
+    for (const lang of langs) {
+      const voice = HOST_VOICE[lang]!;
+      const script = await writeScript(notes, lang, group.data.name as string, episodeId);
 
-    const segments: ManifestSegment[] = [];
-    // One speech request per host line, in order. The script validator has
-    // already bounded how many lines and characters there can be.
-    for (const segment of script) {
-      if (segment.type === "host") {
-        const spoken = await speak(
-          { text: segment.text, language: lang, voice },
-          { ref: `episode:${episodeId}:tts` },
-          (text) => tone(Math.min(4, Math.max(1, text.length / 25))),
-        );
-        segments.push({ type: "host", audio: spoken.audioPath, text: segment.text });
-      } else {
-        const note = notes[Number(segment.note.slice(1)) - 1]!;
-        segments.push({
-          type: "clip",
-          note_id: note.id,
-          audio: note.clip_path,
-          speaker: note.speaker,
-          start: 0,
-          end: Math.round((note.clip_end - note.clip_start) * 100) / 100,
-        });
+      const segments: ManifestSegment[] = [];
+      // One speech request per host line, in order. The script validator has
+      // already bounded how many lines and characters there can be.
+      for (const segment of script) {
+        if (segment.type === "host") {
+          const spoken = await speak(
+            { text: segment.text, language: lang, voice },
+            { ref: `episode:${episodeId}:tts:${lang}` },
+            (text) => tone(Math.min(4, Math.max(1, text.length / 25))),
+          );
+          segments.push({ type: "host", audio: spoken.audioPath, text: segment.text });
+        } else {
+          const note = notes[Number(segment.note.slice(1)) - 1]!;
+          segments.push({
+            type: "clip",
+            note_id: note.id,
+            audio: note.clip_path,
+            speaker: note.speaker,
+            start: 0,
+            end: Math.round((note.clip_end - note.clip_start) * 100) / 100,
+          });
+        }
       }
-    }
 
-    const manifest: Manifest = { episode_id: episodeId, lang, segments };
-    const saved = await db
-      .from("episode_variants")
-      .upsert({ episode_id: episodeId, language: lang, manifest });
-    if (saved.error) throw new Error(`variant write failed: ${saved.error.message}`);
+      const manifest: Manifest = { episode_id: episodeId, lang, segments };
+      const saved = await db
+        .from("episode_variants")
+        .upsert({ episode_id: episodeId, language: lang, manifest });
+      if (saved.error) throw new Error(`variant write failed: ${saved.error.message}`);
+    }
 
     await finish({ status: "ready", headline_note_id: notes[0]!.id });
     return { status: "ready", reused: false, episodeId };

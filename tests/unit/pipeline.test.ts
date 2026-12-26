@@ -12,24 +12,46 @@ const words: Word[] = Array.from({ length: 40 }, (_, i) => ({
 }));
 
 describe("pickSpan", () => {
-  it("uses the chosen words with a little padding", () => {
-    expect(pickSpan(words, 10, 19, 28)).toEqual({ start: 6.85, end: 13.95 });
+  // The same note, with a sentence ending every 8th word (every 5.6 s).
+  const sentences: Word[] = words.map((w, i) => ({ ...w, text: i % 8 === 7 ? `${w.text}.` : w.text }));
+  const length = (s: { start: number; end: number }) => Math.round((s.end - s.start) * 100) / 100;
+
+  it("uses the chosen words with padding when no sentence end is in reach", () => {
+    expect(pickSpan(words, 10, 19, 28)).toEqual({ start: 6.85, end: 14.15 });
+  });
+  it("runs on to the end of the sentence", () => {
+    // Chosen 8..12; the sentence ends at word 15.
+    const span = pickSpan(sentences, 8, 12, 28);
+    expect(span).toEqual({ start: 5.45, end: 11.35 });
+  });
+  it("leaves a choice alone when it already ends a sentence", () => {
+    expect(pickSpan(sentences, 8, 15, 28).end).toBe(11.35);
+  });
+  it("comes back to a sentence end when the choice is too long", () => {
+    // Chosen 0..39 is 28 s; the latest sentence end within 12 s is word 15.
+    expect(pickSpan(sentences, 0, 39, 28)).toEqual({ start: 0, end: 11.35 });
+  });
+  it("cuts at the target length when there is no sentence end to use", () => {
+    expect(length(pickSpan(words, 0, 39, 28))).toBe(8);
+  });
+  it("never exceeds the maximum", () => {
+    for (let first = 0; first < 40; first += 3) {
+      for (let last = first; last < 40; last += 5) {
+        expect(length(pickSpan(sentences, first, last, 28))).toBeLessThanOrEqual(12);
+        expect(length(pickSpan(sentences, first, last, 28))).toBeGreaterThanOrEqual(4);
+      }
+    }
   });
   it("airs a short note whole", () => {
     expect(pickSpan(words.slice(0, 8), 2, 3, 6)).toEqual({ start: 0, end: 6 });
   });
-  it("trims a span that is too long", () => {
-    const span = pickSpan(words, 0, 39, 28);
-    expect(span.end - span.start).toBe(8);
-  });
   it("stretches a span that is too short", () => {
-    const span = pickSpan(words, 10, 10, 28);
-    expect(span.end - span.start).toBeGreaterThanOrEqual(4);
+    expect(length(pickSpan(words, 10, 10, 28))).toBeGreaterThanOrEqual(4);
   });
   it("stretches backwards at the end of the note", () => {
     const span = pickSpan(words, 39, 39, 28);
     expect(span.end).toBe(28);
-    expect(span.end - span.start).toBeGreaterThanOrEqual(4);
+    expect(length(span)).toBeGreaterThanOrEqual(4);
   });
   it("falls back to the opening when timestamps are missing", () => {
     const untimed = words.map((w) => ({ ...w, start: null, end: null }));
@@ -38,6 +60,10 @@ describe("pickSpan", () => {
   it("falls back when the model's indexes make no sense", () => {
     expect(pickSpan(words, 30, 5, 28)).toEqual({ start: 0, end: 8 });
     expect(pickSpan(words, 0, 999, 28)).toEqual({ start: 0, end: 8 });
+  });
+  it("recognises the danda as a sentence end", () => {
+    const hindi: Word[] = words.map((w, i) => ({ ...w, text: i === 15 ? "बनाया।" : w.text }));
+    expect(pickSpan(hindi, 8, 12, 28).end).toBe(11.35);
   });
 });
 

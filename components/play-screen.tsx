@@ -14,8 +14,12 @@ type Show = {
   status: "none" | "building" | "ready" | "failed" | "empty";
   noteCount: number;
   rebuildsLeft: number;
+  lang: string;
+  languages: { code: string; name: string }[];
   segments?: Segment[];
 };
+
+const LISTEN_KEY = "tayori-listen";
 
 /** Today's show: close it if it is not built yet, otherwise play it. */
 export function PlayScreen() {
@@ -27,9 +31,10 @@ export function PlayScreen() {
   const [playing, setPlaying] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (lang?: string) => {
     try {
-      setShow(await api<Show>("/api/episodes/today"));
+      const want = lang ?? localStorage.getItem(LISTEN_KEY) ?? "";
+      setShow(await api<Show>(`/api/episodes/today?lang=${encodeURIComponent(want)}`));
       setError(null);
       setNeedsPasscode(false);
     } catch (err) {
@@ -103,12 +108,35 @@ export function PlayScreen() {
 
   const big = "h-20 w-full text-xl font-heading";
 
-  if (needsPasscode) return <PasscodeGate onSaved={load} />;
+  function switchLanguage(code: string) {
+    localStorage.setItem(LISTEN_KEY, code);
+    audio.current?.pause();
+    setPlaying(false);
+    setCurrent(-1);
+    void load(code);
+  }
+
+  if (needsPasscode) return <PasscodeGate onSaved={() => load()} />;
   if (!show) return <p>{error ?? "Loading…"}</p>;
 
   return (
     <div className="flex flex-col gap-6">
       <audio ref={audio} onEnded={() => playFrom(current + 1)} preload="auto" />
+
+      <label className="flex flex-col gap-2">
+        <span>I will listen in</span>
+        <select
+          value={show.lang}
+          onChange={(e) => switchLanguage(e.target.value)}
+          className="h-12 rounded-base border-2 border-border bg-secondary-background px-3 text-lg"
+        >
+          {show.languages.map((l) => (
+            <option key={l.code} value={l.code}>
+              {l.name}
+            </option>
+          ))}
+        </select>
+      </label>
 
       {show.status === "ready" ? (
         <>
@@ -147,7 +175,7 @@ export function PlayScreen() {
       ) : show.status === "building" ? (
         <>
           <p>The show is being put together. This takes about a minute.</p>
-          <Button className={big} onClick={load}>
+          <Button className={big} onClick={() => load()}>
             Check again
           </Button>
         </>

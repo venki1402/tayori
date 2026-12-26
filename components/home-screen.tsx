@@ -7,15 +7,24 @@ import { Recorder, type SendResult } from "@/components/recorder";
 import { api } from "@/lib/client/api";
 
 type Member = { id: string; name: string; role: string; postedToday: boolean };
-type Group = { name: string; noteCount: number; episodeStatus: string; members: Member[] };
+type Language = { code: string; name: string };
+type Group = {
+  name: string;
+  noteCount: number;
+  episodeStatus: string;
+  members: Member[];
+  languages: Language[];
+};
 
 const ME_KEY = "tayori-me";
+const SPEAK_KEY = "tayori-speak";
 
 /** Group home: pick who you are, record a note, then go to the show. */
 export function HomeScreen() {
   const [group, setGroup] = useState<Group | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [me, setMe] = useState("");
+  const [speak, setSpeak] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -24,6 +33,13 @@ export function HomeScreen() {
       setError(null);
       const saved = localStorage.getItem(ME_KEY);
       setMe((current) => current || (data.members.some((m) => m.id === saved) ? saved! : ""));
+      const savedSpeak = localStorage.getItem(SPEAK_KEY);
+      setSpeak(
+        (current) =>
+          current ||
+          (data.languages.some((l) => l.code === savedSpeak) ? savedSpeak! : data.languages[0]?.code) ||
+          "",
+      );
     } catch (err) {
       setGroup(null);
       setError(err instanceof Error ? err.message : "Could not load the group.");
@@ -39,6 +55,7 @@ export function HomeScreen() {
     const form = new FormData();
     form.append("audio", blob);
     form.append("userId", me);
+    form.append("language", speak);
     const reply = await api<{ transcript: string; clipSec: number }>("/api/notes", {
       method: "POST",
       body: form,
@@ -75,6 +92,24 @@ export function HomeScreen() {
           {group.members.map((m) => (
             <option key={m.id} value={m.id}>
               {m.name}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="flex flex-col gap-2">
+        <span>I will speak in</span>
+        <select
+          value={speak}
+          onChange={(e) => {
+            setSpeak(e.target.value);
+            localStorage.setItem(SPEAK_KEY, e.target.value);
+          }}
+          className="h-12 rounded-base border-2 border-border bg-secondary-background px-3 text-lg"
+        >
+          {group.languages.map((l) => (
+            <option key={l.code} value={l.code}>
+              {l.name}
             </option>
           ))}
         </select>

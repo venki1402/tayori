@@ -13,6 +13,8 @@ export type ChatOptions<T> = {
   /** Always set: on /v2 an unset limit runs to the context window. */
   maxTokens: number;
   temperature?: number;
+  /** Defaults to sarvam-105b. The conversations variant is tuned for spoken style. */
+  model?: "sarvam-105b" | "sarvam-105b-conversations";
   /** What to return in mock mode. The caller knows the shape. */
   mock: () => T;
 };
@@ -34,11 +36,12 @@ export async function chat<T>(opts: ChatOptions<T>, ctx: Ctx): Promise<T> {
   const estimatedPrompt = Math.ceil((opts.system.length + opts.user.length) / 2);
   await assertUnderCap(chatCostInr(estimatedPrompt, opts.maxTokens));
 
+  const model = opts.model ?? MODELS.chat;
   const json = (await sarvamFetch("/v2/chat/completions", () => ({
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
-      model: MODELS.chat,
+      model,
       messages: [
         { role: "system", content: opts.system },
         { role: "user", content: opts.user },
@@ -57,7 +60,7 @@ export async function chat<T>(opts: ChatOptions<T>, ctx: Ctx): Promise<T> {
   const completion = json.usage?.completion_tokens ?? opts.maxTokens;
   await recordUsage({
     api: "chat",
-    model: MODELS.chat,
+    model,
     units: prompt + completion,
     unit: "token",
     cost_inr: chatCostInr(prompt, completion),

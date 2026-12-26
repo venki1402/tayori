@@ -54,10 +54,16 @@ export async function toMp3(
       ? ["-ss", String(span.start), "-to", String(span.end)]
       : // A little over the limit is tolerated; far over is refused below.
         ["-t", String(MAX_NOTE_SECONDS + 5)];
+    // A cut clip fades in and out so it does not start or stop with a click.
+    const length = span ? span.end - span.start : 0;
+    const fade = span
+      ? ["-af", `afade=t=in:d=0.08,afade=t=out:st=${Math.max(0, length - 0.25).toFixed(2)}:d=0.25`]
+      : [];
     const stderr = await run([
       "-hide_banner", "-nostdin", "-y",
       "-i", inPath,
       ...cut,
+      ...fade,
       "-vn", "-ac", "1", "-ar", "44100", "-b:a", "64k",
       outPath,
     ]);

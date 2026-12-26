@@ -23,8 +23,8 @@ const GIST_SCHEMA = {
 const GIST_SYSTEM = `You prepare voice notes for a family radio show.
 You get one transcript as a numbered word list with start and end times in seconds.
 Return JSON with:
-- gist_en: one plain English sentence saying what the person shared. No names you were not given.
-- first_word and last_word: the indexes of the most interesting continuous stretch to play on air, 5 to 8 seconds long. Start at the beginning of a sentence or phrase and end at a natural pause.`;
+- gist_en: one plain English sentence saying what was shared, written without a subject, for example "Went bowling with friends and scored 118." No names you were not given.
+- first_word and last_word: the indexes of the most interesting continuous stretch to play on air, 5 to 10 seconds long. Start at the first word of a sentence and end at the last word of a sentence, so the clip is a complete thought.`;
 
 type Gist = { gist_en: string; first_word: number; last_word: number };
 
@@ -44,6 +44,8 @@ export class NotFoundError extends Error {}
 export async function processNote(input: {
   groupId: string;
   userId: string;
+  /** The language the member says they are speaking in. */
+  language: Lang;
   audio: Uint8Array;
 }): Promise<{ noteId: string; transcript: string; clipSec: number }> {
   const db = supabaseAdmin();
@@ -51,14 +53,12 @@ export async function processNote(input: {
 
   const member = await db
     .from("memberships")
-    .select("user_id, profiles(speak_lang)")
+    .select("user_id")
     .eq("group_id", input.groupId)
     .eq("user_id", input.userId)
     .maybeSingle();
   if (member.error) throw new Error(`membership read failed: ${member.error.message}`);
   if (!member.data) throw new NotFoundError("not a member of this group");
-  const profile = member.data.profiles as unknown as { speak_lang: string } | null;
-  const speakLang: Lang | "unknown" = isLang(profile?.speak_lang) ? profile.speak_lang : "unknown";
 
   const { mp3, durationSec } = await toMp3(input.audio);
 
@@ -81,7 +81,7 @@ export async function processNote(input: {
   try {
     const transcript = await transcribe(
       new Blob([new Uint8Array(mp3)], { type: "audio/mpeg" }),
-      { language: speakLang, durationSec },
+      { language: input.language, durationSec },
       { ref: `note:${noteId}:stt` },
     );
     if (!transcript.text.trim()) throw new Error("empty transcript");
@@ -111,7 +111,7 @@ export async function processNote(input: {
     const updated = await db
       .from("notes")
       .update({
-        language: isLang(transcript.language) ? transcript.language : null,
+        language: isLang(transcript.language) ? transcript.language : input.language,
         transcript: transcript.text,
         words: transcript.words,
         gist_en: gist.gist_en.slice(0, 300),

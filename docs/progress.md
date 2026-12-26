@@ -31,12 +31,11 @@ Updated 26 Dec 2026, phase 1 built; waiting on the live phone test.
 
 ## Next
 
-1. Developer listens to the three voice samples and picks the host voice.
-2. Developer records two or three notes on the deployed site, closes the
-   show and plays it on both phones (about ₹3.30).
-3. Close the show a second time and confirm nothing is charged.
-4. Phase 2 plan.
-5. Still open: API data retention on the Sarvam dashboard (try Organisation
+1. Developer picks the script model for Telugu and the English host voice.
+2. Developer tests on the deployed site: a note in English, a rebuild, the
+   English show, and whether new clips end on a sentence.
+3. Phase 2 plan.
+4. Still open: API data retention on the Sarvam dashboard (try Organisation
    -> Policy).
 
 ## Known problems and things not verified
@@ -77,8 +76,11 @@ Updated 26 Dec 2026, phase 1 built; waiting on the live phone test.
   clip, how long a full live build takes.
 - Local mock runs write to the production database; clean up with
   `node scripts/reset-today.mjs`.
-- Spend so far: about ₹0.70 (one transcription, four chat calls, three
-  voice samples).
+- After the first phone test: the iPhone moves between segments on its
+  own. The English variant, speak-in choice and new clip logic were NOT run
+  end to end locally, because today's real notes are in the shared
+  database. Covered by unit tests, typecheck and build only.
+- Spend so far: about ₹3.00 across 29 calls.
 
 ## Corrections to CLAUDE.md facts
 

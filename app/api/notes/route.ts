@@ -1,6 +1,6 @@
 import { errorResponse } from "@/lib/api-errors";
 import { MAX_UPLOAD_BYTES } from "@/lib/audio/ffmpeg";
-import { DEMO_GROUP_ID } from "@/lib/demo";
+import { DEMO_GROUP_ID, DEMO_LANGS } from "@/lib/demo";
 import { requirePasscode } from "@/lib/guard";
 import { istDate } from "@/lib/pipeline/dates";
 import { processNote } from "@/lib/pipeline/note";
@@ -26,6 +26,10 @@ export async function POST(request: Request) {
   if (!(file instanceof Blob) || file.size === 0) {
     return Response.json({ error: "No audio received" }, { status: 400 });
   }
+  const language = DEMO_LANGS.find((l) => l === form.get("language"));
+  if (!language) {
+    return Response.json({ error: "Pick the language you will speak" }, { status: 400 });
+  }
   if (typeof userId !== "string" || !UUID.test(userId)) {
     return Response.json({ error: "Pick who you are" }, { status: 400 });
   }
@@ -46,6 +50,7 @@ export async function POST(request: Request) {
     const result = await processNote({
       groupId: DEMO_GROUP_ID,
       userId,
+      language,
       audio: new Uint8Array(await file.arrayBuffer()),
     });
     return Response.json({ transcript: result.transcript, clipSec: result.clipSec });

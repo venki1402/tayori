@@ -1,5 +1,6 @@
 import { errorResponse } from "@/lib/api-errors";
-import { DEMO_GROUP_ID } from "@/lib/demo";
+import { DEMO_GROUP_ID, DEMO_LANGS } from "@/lib/demo";
+import { LANGUAGES } from "@/lib/languages";
 import { requirePasscode } from "@/lib/guard";
 import { istDate } from "@/lib/pipeline/dates";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -38,6 +39,7 @@ export async function GET(request: Request) {
     return Response.json({
       name: group.data.name,
       showDate,
+      languages: LANGUAGES.filter((l) => DEMO_LANGS.includes(l.code)),
       episodeStatus: episode.data?.status ?? "none",
       noteCount: notes.data?.length ?? 0,
       members: (members.data ?? []).map((m) => ({
