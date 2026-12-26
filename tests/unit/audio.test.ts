@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { meanVolumeDb, toMp3, tone } from "@/lib/audio/ffmpeg";
+import { concatMp3, meanVolumeDb, toMp3, tone } from "@/lib/audio/ffmpeg";
 
 // Runs the real ffmpeg binary on a generated tone. No network.
 describe("toMp3", () => {
@@ -21,5 +21,15 @@ describe("toMp3", () => {
     expect(clip.durationSec).toBeGreaterThan(end - start - 0.2);
     expect(clip.durationSec).toBeLessThan(end - start + 0.2);
     expect(await meanVolumeDb(new Uint8Array(clip.mp3))).toBeGreaterThan(-40);
+  });
+});
+
+describe("concatMp3", () => {
+  it("joins parts end to end into one audible file", async () => {
+    const joined = await concatMp3([await tone(2), await tone(3), await tone(1)]);
+    const again = await toMp3(new Uint8Array(joined));
+    expect(again.durationSec).toBeGreaterThan(5.7);
+    expect(again.durationSec).toBeLessThan(6.5);
+    expect(await meanVolumeDb(new Uint8Array(joined))).toBeGreaterThan(-40);
   });
 });

@@ -17,16 +17,16 @@ export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]
   try {
     const { id } = await ctx.params;
     if (!(await membership(session, id))) {
-      return Response.json({ error: "Group not found" }, { status: 404 });
+      return Response.json({ error: "Group not found", code: "group_not_found" }, { status: 404 });
     }
     const length = Number(request.headers.get("content-length") ?? 0);
     if (length > MAX_UPLOAD_BYTES + 4096) {
-      return Response.json({ error: "Recording is too large" }, { status: 413 });
+      return Response.json({ error: "Recording is too large", code: "too_large" }, { status: 413 });
     }
     const form = await request.formData();
     const file = form.get("audio");
     if (!(file instanceof Blob) || file.size === 0) {
-      return Response.json({ error: "No audio received" }, { status: 400 });
+      return Response.json({ error: "No audio received", code: "no_audio" }, { status: 400 });
     }
 
     // A call-in: the clip being answered must be one this member can see,
@@ -37,18 +37,18 @@ export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]
       const original = isUuid(replyTo)
         ? await session.db.from("notes").select("id").eq("id", replyTo).eq("group_id", id).maybeSingle()
         : { data: null };
-      if (!original.data) return Response.json({ error: "That clip cannot be replied to" }, { status: 400 });
+      if (!original.data) return Response.json({ error: "That clip cannot be replied to", code: "bad_reply" }, { status: 400 });
       replyToNoteId = replyTo;
     }
 
     const db = supabaseAdmin();
     const [group, profile] = await Promise.all([
-      db.from("groups").select("id, cutoff_time, time_zone").eq("id", id).single(),
+      db.from("groups").select("id, type, cutoff_time, time_zone").eq("id", id).single(),
       db.from("profiles").select("speak_lang").eq("id", session.userId).single(),
     ]);
     if (group.error || profile.error) throw new Error("group or profile read failed");
     const language = profile.data.speak_lang;
-    if (!isLang(language)) return Response.json({ error: "Set your language first" }, { status: 409 });
+    if (!isLang(language)) return Response.json({ error: "Set your language first", code: "need_profile" }, { status: 409 });
 
     const showDate = await currentOpenShow(
       group.data as { id: string; cutoff_time: string; time_zone: string },
@@ -60,7 +60,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]
       .eq("user_id", session.userId)
       .eq("show_date", showDate);
     if ((sent.count ?? 0) >= MAX_NOTES_PER_MEMBER_PER_SHOW) {
-      return Response.json({ error: "That is 10 notes for this show. More next time." }, { status: 429 });
+      return Response.json({ error: "That is 10 notes for this show. More next time.", code: "notes_limit" }, { status: 429 });
     }
 
     const checksMs = Date.now() - started;
@@ -70,6 +70,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]
       showDate,
       language,
       replyToNoteId,
+      team: group.data.type === "team",
       audio: new Uint8Array(await file.arrayBuffer()),
     });
     return Response.json({

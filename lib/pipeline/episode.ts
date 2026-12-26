@@ -1,3 +1,4 @@
+import { failureCode } from "@/lib/api-errors";
 import { tone } from "@/lib/audio/ffmpeg";
 import { MAX_BUILDS_PER_SHOW, MAX_LANGS_PER_GROUP } from "@/lib/limits";
 import { LANGUAGE_NAME_EN } from "@/lib/voices";
@@ -9,6 +10,8 @@ import { addDays } from "./dates";
 import { PERSONAS, hostVoice, isGroupType, type GroupType } from "./persona";
 import { SCRIPT_SCHEMA, validateScript, type ScriptSegment } from "./script";
 import { selectNotes } from "./select";
+import { writeSummary } from "./summary";
+import { postToSlack } from "@/lib/slack";
 
 export type ManifestSegment =
   | { type: "host"; audio: string; text: string }
@@ -379,14 +382,61 @@ export async function buildEpisode(
       const manifest: Manifest = { episode_id: episodeId, lang, segments };
       const saved = await db
         .from("episode_variants")
-        .upsert({ episode_id: episodeId, language: lang, manifest });
+        // A remade show needs a fresh single-file render too.
+        .upsert({ episode_id: episodeId, language: lang, manifest, mp3_path: null });
       if (saved.error) throw new Error(`variant write failed: ${saved.error.message}`);
     }
 
-    await finish({ status: "ready", headline_note_id: notes[0]!.id, ...counts });
+    await finish({ status: "ready", fail_reason: null, headline_note_id: notes[0]!.id, ...counts });
+
+    // Team groups also get the show in writing, posted to Slack once.
+    if (type === "team") {
+      try {
+        await teamSummary(episodeId, groupId, { name: show.name, showDate }, notes);
+      } catch (err) {
+        // The show itself is ready; a missing summary must not undo that.
+        console.error(`team summary failed: ${err instanceof Error ? err.message : "unknown"}`);
+      }
+    }
     return { status: "ready", reused: false, episodeId };
   } catch (err) {
-    await finish({ status: "failed" });
+    await finish({ status: "failed", fail_reason: failureCode(err) });
     throw err;
+  }
+}
+
+/**
+ * Writes the summary if the episode has none, and posts it to Slack if the
+ * group has a webhook and this episode has not been posted. Both steps are
+ * guarded by what is stored, so a remade show never posts twice.
+ */
+async function teamSummary(
+  episodeId: string,
+  groupId: string,
+  group: { name: string; showDate: string },
+  notes: NoteRow[],
+): Promise<void> {
+  const db = supabaseAdmin();
+  const episode = await db.from("episodes").select("summary, summary_posted_at").eq("id", episodeId).single();
+  let summary = episode.data?.summary as string | null;
+  if (!summary) {
+    summary = await writeSummary(group, notes, `episode:${episodeId}:summary`);
+    await db.from("episodes").update({ summary }).eq("id", episodeId);
+  }
+  if (episode.data?.summary_posted_at) return;
+  const secret = await db.from("group_secrets").select("slack_webhook_url").eq("group_id", groupId).maybeSingle();
+  const webhook = secret.data?.slack_webhook_url as string | null | undefined;
+  if (!webhook) return;
+  // Claim the post first, so two builds finishing together cannot both send.
+  const claimed = await db
+    .from("episodes")
+    .update({ summary_posted_at: new Date().toISOString() })
+    .eq("id", episodeId)
+    .is("summary_posted_at", null)
+    .select("id");
+  if ((claimed.data ?? []).length === 0) return;
+  if (!(await postToSlack(webhook, summary))) {
+    // Slack refused or was unreachable: release the claim so a remake retries.
+    await db.from("episodes").update({ summary_posted_at: null }).eq("id", episodeId);
   }
 }

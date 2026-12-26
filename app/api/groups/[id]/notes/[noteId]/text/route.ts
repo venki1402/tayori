@@ -20,7 +20,7 @@ export async function GET(
   try {
     const { id, noteId } = await ctx.params;
     if (!isUuid(noteId) || !(await membership(session, id))) {
-      return Response.json({ error: "Not found" }, { status: 404 });
+      return Response.json({ error: "Not found", code: "not_found" }, { status: 404 });
     }
     // Read as the member: row-level security hides other groups' notes.
     const [note, profile, cached] = await Promise.all([
@@ -33,7 +33,7 @@ export async function GET(
       session.db.from("profiles").select("listen_lang").eq("id", session.userId).single(),
       session.db.from("note_translations").select("language, text").eq("note_id", noteId),
     ]);
-    if (!note.data?.transcript) return Response.json({ error: "Not found" }, { status: 404 });
+    if (!note.data?.transcript) return Response.json({ error: "Not found", code: "not_found" }, { status: 404 });
 
     const original = clipText(
       note.data.transcript as string,

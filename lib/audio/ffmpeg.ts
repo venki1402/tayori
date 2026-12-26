@@ -97,6 +97,34 @@ export async function meanVolumeDb(input: Uint8Array): Promise<number> {
   }
 }
 
+/** Joins several audio files into one MP3, in order. */
+export async function concatMp3(parts: Uint8Array[]): Promise<Buffer> {
+  if (parts.length === 0) throw new AudioError("nothing to join");
+  const dir = await mkdtemp(join(tmpdir(), "tayori-"));
+  try {
+    const inputs: string[] = [];
+    for (const [i, part] of parts.entries()) {
+      const path = join(dir, `part-${i}.mp3`);
+      await writeFile(path, part);
+      inputs.push("-i", path);
+    }
+    const outPath = join(dir, "show.mp3");
+    // The parts differ in sample rate (host speech and member clips), so
+    // they are decoded and re-encoded rather than copied end to end.
+    const graph = `${parts.map((_, i) => `[${i}:a]`).join("")}concat=n=${parts.length}:v=0:a=1[out]`;
+    await run([
+      "-hide_banner", "-nostdin", "-y",
+      ...inputs,
+      "-filter_complex", graph, "-map", "[out]",
+      "-ac", "1", "-ar", "44100", "-b:a", "96k",
+      outPath,
+    ]);
+    return await readFile(outPath);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 /** A quiet tone, used as stand-in host speech in mock mode. */
 export async function tone(seconds: number): Promise<Uint8Array> {
   const dir = await mkdtemp(join(tmpdir(), "tayori-"));

@@ -24,17 +24,17 @@ export async function POST(request: Request) {
   try {
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     if (!codeMatches(body.code)) {
-      return Response.json({ error: "That creation code is not right" }, { status: 403 });
+      return Response.json({ error: "That creation code is not right", code: "bad_code" }, { status: 403 });
     }
     const name = typeof body.name === "string" ? body.name.trim() : "";
     if (name.length < 1 || name.length > 60) {
-      return Response.json({ error: "Name the group (up to 60 characters)" }, { status: 400 });
+      return Response.json({ error: "Name the group (up to 60 characters)", code: "bad_group_name" }, { status: 400 });
     }
     const type = TYPES.includes(body.type as string) ? (body.type as string) : "family";
 
     const db = supabaseAdmin();
     const profile = await db.from("profiles").select("id").eq("id", session.userId).maybeSingle();
-    if (!profile.data) return Response.json({ error: "Set up your name first" }, { status: 409 });
+    if (!profile.data) return Response.json({ error: "Set up your name first", code: "need_profile" }, { status: 409 });
 
     const owned = await db
       .from("groups")
@@ -42,7 +42,7 @@ export async function POST(request: Request) {
       .eq("created_by", session.userId);
     if ((owned.count ?? 0) >= MAX_GROUPS_PER_OWNER) {
       return Response.json(
-        { error: `You can create up to ${MAX_GROUPS_PER_OWNER} groups` },
+        { error: `You can create up to ${MAX_GROUPS_PER_OWNER} groups`, code: "groups_limit" },
         { status: 429 },
       );
     }

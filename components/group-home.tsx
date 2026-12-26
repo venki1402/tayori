@@ -3,14 +3,17 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { useLang } from "@/components/i18n";
 import { Recorder, type SendResult } from "@/components/recorder";
 import { Notice, linkButton, panel } from "@/components/ui/field";
 import { api } from "@/lib/client/api";
-import { niceDate, type Group } from "@/lib/client/group";
+import type { Group } from "@/lib/client/group";
+import { hasKey } from "@/lib/i18n";
 
 /** Group home: record a note for the next show, see who has sent one. */
 export function GroupHome() {
   const { id } = useParams<{ id: string }>();
+  const { t, date, problem } = useLang();
   const [group, setGroup] = useState<Group | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -19,8 +22,9 @@ export function GroupHome() {
       setGroup(await api<Group>(`/api/groups/${id}`));
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load the group.");
+      setError(problem(err));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the group changes
   }, [id]);
 
   useEffect(() => {
@@ -36,61 +40,56 @@ export function GroupHome() {
       body: form,
     });
     void load();
-    return {
-      lines: [
-        reply.aired
-          ? "Sent. This is what we heard:"
-          : "Received, but this note will be kept out of the show because it may not be right for the whole group. Only you can see this.",
-        reply.transcript,
-      ],
-    };
+    return { lines: [reply.aired ? t("rec.sent") : t("rec.sent_withheld"), reply.transcript] };
   }
 
-  if (!group) return error ? <Notice>{error}</Notice> : <p>Loading…</p>;
+  if (!group) return error ? <Notice>{error}</Notice> : <p>{t("app.loading")}</p>;
 
   const mine = group.members.find((m) => m.id === group.me);
+  const open = group.openShow;
+  const failKey = `err.${open.failReason}`;
 
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-4xl">{group.name}</h1>
       {group.streak > 0 ? (
         <p className="text-xl font-heading">
-          {group.streak === 1 ? "1 day" : `${group.streak} days`} in a row
+          {group.streak === 1 ? t("group.streak_one") : t("group.streak_many", { n: group.streak })}
         </p>
       ) : null}
       <p>
-        {mine?.posted ? "Your note is in. " : ""}
-        The next show is on {niceDate(group.openShow.date)} at {group.cutoffTime}.
+        {mine?.posted ? `${t("group.note_in")} ` : ""}
+        {t("group.next_show", { date: date(open.date), time: group.cutoffTime })}
       </p>
 
+      {open.failReason ? (
+        <Notice>
+          {t("group.failed")} {hasKey(failKey) ? t(failKey) : t("err.unknown")}
+        </Notice>
+      ) : null}
+
       <div className={`${panel} p-4`}>
-        <p className="text-base">Today&apos;s question</p>
-        <p className="text-xl font-heading">{group.openShow.question}</p>
+        <p className="text-base">{t("group.question")}</p>
+        <p className="text-xl font-heading">{open.question}</p>
       </div>
 
       <Recorder send={send} />
 
-      {group.openShow.withheld > 0 ? (
-        <Notice>
-          {group.openShow.withheld === 1 ? "One of your notes is" : "Some of your notes are"} being
-          kept out of the next show because it may not be right for the whole group. Only you can
-          see this.
-        </Notice>
-      ) : null}
+      {open.withheld > 0 ? <Notice>{t("group.withheld")}</Notice> : null}
 
       {group.latestShowDate ? (
         <Link href={`/g/${id}/play`} className={linkButton}>
-          Listen to the show of {niceDate(group.latestShowDate)}
+          {t("group.listen", { date: date(group.latestShowDate) })}
         </Link>
       ) : null}
 
       <div>
-        <p className="mb-2">For the next show</p>
+        <p className="mb-2">{t("group.for_next")}</p>
         <ul className={panel}>
           {group.members.map((m) => (
             <li key={m.id} className="flex justify-between border-b-2 border-border px-4 py-3 last:border-b-0">
               <span>{m.name}</span>
-              <span>{m.posted ? "Sent" : "Not yet"}</span>
+              <span>{m.posted ? t("group.sent") : t("group.not_yet")}</span>
             </li>
           ))}
         </ul>
@@ -98,11 +97,11 @@ export function GroupHome() {
 
       {!group.latestShowDate || group.role === "owner" ? (
         <Link href={`/g/${id}/play`} className={linkButton}>
-          {group.role === "owner" ? "Shows" : "Show"}
+          {t("group.shows")}
         </Link>
       ) : null}
       <Link href={`/g/${id}/settings`} className={linkButton}>
-        Invite and settings
+        {t("group.settings")}
       </Link>
     </div>
   );

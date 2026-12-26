@@ -3,34 +3,42 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useLang } from "@/components/i18n";
 import { Recorder, type SendResult } from "@/components/recorder";
 import { Button } from "@/components/ui/button";
 import { Notice, bigButton, linkButton, panel } from "@/components/ui/field";
 import { api, postJson } from "@/lib/client/api";
-import { niceDate, type Group } from "@/lib/client/group";
+import type { Group } from "@/lib/client/group";
+import { hasKey } from "@/lib/i18n";
 import { LANGUAGES } from "@/lib/languages";
 
 type Segment =
   | { type: "host"; text: string; url: string }
   | { type: "clip"; noteId: string; speaker: string; seconds: number; headline: boolean; url: string };
 
-type Show = {
-  date: string;
-  /** Give-to-get: true until this member has sent a note. */
-  locked: boolean;
-  lang: string;
-  inMyLanguage: boolean;
-  rebuildsLeft: number;
-  segments: Segment[];
-};
+type Show =
+  /** Give-to-get: nothing but the date until this member has sent a note. */
+  | { date: string; locked: true }
+  | {
+      date: string;
+      locked: false;
+      lang: string;
+      inMyLanguage: boolean;
+      rebuildsLeft: number;
+      /** The written summary, for team groups. */
+      summary: string | null;
+      segments: Segment[];
+    };
 
 /** The latest show, and for the owner, closing the next one early. */
 export function PlayScreen() {
   const { id } = useParams<{ id: string }>();
+  const { t, date, problem } = useLang();
   const [show, setShow] = useState<Show | null | undefined>(undefined);
   const [group, setGroup] = useState<Group | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [preparing, setPreparing] = useState(false);
   const [current, setCurrent] = useState(-1);
   const [playing, setPlaying] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
@@ -38,27 +46,6 @@ export function PlayScreen() {
   const [texts, setTexts] = useState<Record<string, string>>({});
   // The clip a voice reply is being recorded for, if any.
   const [replyingTo, setReplyingTo] = useState<string | null>(null);
-
-  async function sendNote(blob: Blob, replyTo?: string): Promise<SendResult> {
-    const form = new FormData();
-    form.append("audio", blob);
-    if (replyTo) form.append("replyTo", replyTo);
-    const reply = await api<{ transcript: string }>(`/api/groups/${id}/notes`, { method: "POST", body: form });
-    if (!replyTo) void load();
-    return {
-      lines: [replyTo ? "Sent. Your reply will be in the next show." : "Sent. This is what we heard:", reply.transcript],
-    };
-  }
-
-  async function read(noteId: string) {
-    setTexts((t) => ({ ...t, [noteId]: "…" }));
-    try {
-      const reply = await api<{ text: string }>(`/api/groups/${id}/notes/${noteId}/text`);
-      setTexts((t) => ({ ...t, [noteId]: reply.text }));
-    } catch (err) {
-      setTexts((t) => ({ ...t, [noteId]: err instanceof Error ? err.message : "Could not load." }));
-    }
-  }
 
   const load = useCallback(async () => {
     try {
@@ -69,8 +56,9 @@ export function PlayScreen() {
       setShow(s.show);
       setGroup(g);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load the show.");
+      setError(problem(err));
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- reload only when the group changes
   }, [id]);
 
   useEffect(() => {
@@ -78,26 +66,60 @@ export function PlayScreen() {
     void load();
   }, [load]);
 
-  async function build(date?: string) {
+  async function sendNote(blob: Blob, replyTo?: string): Promise<SendResult> {
+    const form = new FormData();
+    form.append("audio", blob);
+    if (replyTo) form.append("replyTo", replyTo);
+    const reply = await api<{ transcript: string }>(`/api/groups/${id}/notes`, { method: "POST", body: form });
+    if (!replyTo) void load();
+    return { lines: [replyTo ? t("rec.sent_reply") : t("rec.sent"), reply.transcript] };
+  }
+
+  async function read(noteId: string) {
+    setTexts((all) => ({ ...all, [noteId]: "…" }));
+    try {
+      const reply = await api<{ text: string }>(`/api/groups/${id}/notes/${noteId}/text`);
+      setTexts((all) => ({ ...all, [noteId]: reply.text }));
+    } catch (err) {
+      setTexts((all) => ({ ...all, [noteId]: problem(err) }));
+    }
+  }
+
+  async function build(showDate?: string) {
     setBusy(true);
     setError(null);
     try {
-      const result = await postJson<{ status: string }>(`/api/groups/${id}/build`, date ? { date } : {});
-      if (result.status === "limit") setError("This show has been rebuilt as often as allowed.");
-      if (result.status === "building") setError("The show is already being made. Check back in a minute.");
-      if (result.status === "empty") setError("Nobody sent a note, so there is no show.");
+      const result = await postJson<{ status: string }>(`/api/groups/${id}/build`, showDate ? { date: showDate } : {});
+      if (result.status === "limit") setError(t("play.limit"));
+      if (result.status === "building") setError(t("play.building"));
+      if (result.status === "empty") setError(t("play.empty"));
       audio.current?.pause();
       setCurrent(-1);
       setPlaying(false);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not make the show.");
+      setError(problem(err));
+      await load();
     } finally {
       setBusy(false);
     }
   }
 
-  const segments = show && !show.locked ? show.segments : [];
+  async function download() {
+    setPreparing(true);
+    setError(null);
+    try {
+      const file = await api<{ url: string }>(`/api/groups/${id}/show/mp3`, { method: "POST" });
+      window.location.href = file.url;
+    } catch (err) {
+      setError(problem(err));
+    } finally {
+      setPreparing(false);
+    }
+  }
+
+  const open = show && !show.locked ? show : null;
+  const segments = open?.segments ?? [];
 
   // Every segment plays through the one audio element. The first play() comes
   // from a tap, which is what lets phones start the later ones on their own.
@@ -115,7 +137,7 @@ export function PlayScreen() {
       () => setPlaying(true),
       () => {
         setPlaying(false);
-        setError("Your browser paused the show. Tap Play to continue.");
+        setError(t("play.paused_by_browser"));
       },
     );
   }
@@ -133,11 +155,13 @@ export function PlayScreen() {
     }
   }
 
-  if (show === undefined || !group) return error ? <Notice>{error}</Notice> : <p>Loading…</p>;
+  if (show === undefined || !group) return error ? <Notice>{error}</Notice> : <p>{t("app.loading")}</p>;
 
-  const open = group.openShow;
-  const canClose = group.role === "owner" && open.noteCount > 0 && open.status !== "building";
-  const languageName = LANGUAGES.find((l) => l.code === show?.lang)?.name ?? show?.lang;
+  const next = group.openShow;
+  const canClose = group.role === "owner" && next.noteCount > 0 && next.status !== "building";
+  const languageName = LANGUAGES.find((l) => l.code === open?.lang)?.name ?? open?.lang ?? "";
+  const failKey = `err.${next.failReason}`;
+  const small = "min-h-12 w-full border-t-2 border-border px-4 py-3 text-left underline";
 
   return (
     <div className="flex flex-col gap-6">
@@ -145,20 +169,16 @@ export function PlayScreen() {
 
       {show?.locked ? (
         <>
-          <h1 className="text-3xl">Show of {niceDate(show.date)}</h1>
-          <p>
-            In this group you give a note to get the show. Send yours and it opens straight away.
-          </p>
+          <h1 className="text-3xl">{t("play.title", { date: date(show.date) })}</h1>
+          <p>{t("play.locked")}</p>
           <Recorder send={(blob) => sendNote(blob)} />
         </>
-      ) : show ? (
+      ) : open ? (
         <>
-          <h1 className="text-3xl">Show of {niceDate(show.date)}</h1>
-          {!show.inMyLanguage ? (
-            <p>This show was made before you joined, so it is in {languageName}.</p>
-          ) : null}
+          <h1 className="text-3xl">{t("play.title", { date: date(open.date) })}</h1>
+          {!open.inMyLanguage ? <p>{t("play.other_lang", { language: languageName })}</p> : null}
           <Button className={bigButton} onClick={toggle}>
-            {playing ? "Pause" : current >= 0 ? "Continue" : "Play"}
+            {playing ? t("play.pause") : current >= 0 ? t("play.continue") : t("play.play")}
           </Button>
           <ol className={panel}>
             {segments.map((s, i) => (
@@ -171,8 +191,8 @@ export function PlayScreen() {
                     <span>{s.text}</span>
                   ) : (
                     <span className="font-heading">
-                      {s.headline ? "Headline · " : ""}
-                      {s.speaker} · {Math.round(s.seconds)} s
+                      {s.headline ? `${t("play.headline")} · ` : ""}
+                      {s.speaker} · {t("play.seconds", { n: Math.round(s.seconds) })}
                     </span>
                   )}
                 </button>
@@ -180,19 +200,16 @@ export function PlayScreen() {
                   texts[s.noteId] ? (
                     <p className="border-t-2 border-border px-4 py-3">{texts[s.noteId]}</p>
                   ) : (
-                    <button
-                      onClick={() => read(s.noteId)}
-                      className="min-h-12 w-full border-t-2 border-border px-4 py-3 text-left underline"
-                    >
-                      Read what {s.speaker} said
+                    <button onClick={() => read(s.noteId)} className={small}>
+                      {t("play.read", { name: s.speaker })}
                     </button>
                   )
                 ) : null}
                 {s.type === "clip" ? (
                   replyingTo === s.noteId ? (
                     <div className="border-t-2 border-border p-4">
-                      <p className="mb-3">Your reply to {s.speaker} goes in the next show.</p>
-                      <Recorder label="Reply" send={(blob) => sendNote(blob, s.noteId)} />
+                      <p className="mb-3">{t("play.reply_note", { name: s.speaker })}</p>
+                      <Recorder label={t("rec.reply")} send={(blob) => sendNote(blob, s.noteId)} />
                     </div>
                   ) : (
                     <button
@@ -201,53 +218,61 @@ export function PlayScreen() {
                         setPlaying(false);
                         setReplyingTo(s.noteId);
                       }}
-                      className="min-h-12 w-full border-t-2 border-border px-4 py-3 text-left underline"
+                      className={small}
                     >
-                      Reply to {s.speaker} by voice
+                      {t("play.reply", { name: s.speaker })}
                     </button>
                   )
                 ) : null}
               </li>
             ))}
           </ol>
+          {open.summary ? (
+            <div className={`${panel} p-4`}>
+              <p className="mb-2 font-heading">{t("play.summary")}</p>
+              <p className="whitespace-pre-line text-base">{open.summary}</p>
+            </div>
+          ) : null}
+          <Button variant="neutral" className="h-12 w-full text-lg" disabled={preparing} onClick={download}>
+            {preparing ? t("play.preparing") : t("play.download")}
+          </Button>
         </>
       ) : (
         <>
-          <h1 className="text-3xl">No show yet</h1>
-          <p>
-            The first show arrives on {niceDate(open.date)} at {group.cutoffTime}.
-          </p>
+          <h1 className="text-3xl">{t("play.none_title")}</h1>
+          <p>{t("play.first", { date: date(next.date), time: group.cutoffTime })}</p>
         </>
       )}
 
+      {next.failReason ? (
+        <Notice>
+          {t("group.failed")} {hasKey(failKey) ? t(failKey) : t("err.unknown")}
+        </Notice>
+      ) : null}
       {error ? <Notice>{error}</Notice> : null}
 
       {group.role === "owner" ? (
         <div className={`${panel} flex flex-col gap-3 p-4`}>
           <p>
-            Next show, {niceDate(open.date)}:{" "}
-            {open.noteCount === 1 ? "1 note" : `${open.noteCount} notes`} in so far.
+            {next.noteCount === 1
+              ? t("play.next_one", { date: date(next.date) })
+              : t("play.next_many", { date: date(next.date), n: next.noteCount })}
           </p>
           {canClose ? (
-            <Button
-              variant={show && !show.locked ? "neutral" : "default"}
-              className="h-14 w-full text-lg"
-              disabled={busy}
-              onClick={() => build()}
-            >
-              {busy ? "Making the show…" : "Close it now and make the show"}
+            <Button variant={open ? "neutral" : "default"} className="h-14 w-full text-lg" disabled={busy} onClick={() => build()}>
+              {busy ? t("play.making") : t("play.close")}
             </Button>
           ) : null}
-          {show && !show.locked && show.rebuildsLeft > 0 ? (
-            <Button variant="neutral" className="h-12 w-full text-lg" disabled={busy} onClick={() => build(show.date)}>
-              {busy ? "Working…" : `Remake the show above (${show.rebuildsLeft} left)`}
+          {open && open.rebuildsLeft > 0 ? (
+            <Button variant="neutral" className="h-12 w-full text-lg" disabled={busy} onClick={() => build(open.date)}>
+              {busy ? t("play.working") : t("play.remake", { n: open.rebuildsLeft })}
             </Button>
           ) : null}
         </div>
       ) : null}
 
       <Link href={`/g/${id}`} className={linkButton}>
-        Back to recording
+        {t("app.back_record")}
       </Link>
     </div>
   );

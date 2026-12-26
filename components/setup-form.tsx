@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useLang } from "@/components/i18n";
 import { Button } from "@/components/ui/button";
 import { Field, Notice, inputClass } from "@/components/ui/field";
 import { postJson, type Profile } from "@/lib/client/api";
@@ -9,16 +10,17 @@ import { LANGUAGES } from "@/lib/languages";
 /** Name and the two languages. Used on first visit and in settings. */
 export function SetupForm({
   initial,
-  submitLabel,
+  submitKey,
   onSaved,
 }: {
   initial?: Profile | null;
-  submitLabel: string;
+  submitKey: "app.continue" | "app.save";
   onSaved: (profile: Profile) => void | Promise<void>;
 }) {
+  const { t, lang, setLang, problem } = useLang();
   const [name, setName] = useState(initial?.name ?? "");
-  const [speakLang, setSpeak] = useState(initial?.speakLang ?? "hi-IN");
-  const [listenLang, setListen] = useState(initial?.listenLang ?? "hi-IN");
+  const [speakLang, setSpeak] = useState(initial?.speakLang ?? lang);
+  const [listenLang, setListen] = useState(initial?.listenLang ?? lang);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -29,9 +31,11 @@ export function SetupForm({
     try {
       const profile = { name: name.trim(), speakLang, listenLang };
       await postJson("/api/profile", profile);
+      // The interface follows the listening language from here on.
+      setLang(listenLang);
       await onSaved(profile);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save.");
+      setError(problem(err));
     } finally {
       setBusy(false);
     }
@@ -45,7 +49,7 @@ export function SetupForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-6">
-      <Field label="Your name">
+      <Field label={t("setup.name")}>
         <input
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -55,19 +59,19 @@ export function SetupForm({
           className={inputClass}
         />
       </Field>
-      <Field label="I speak in">
+      <Field label={t("setup.speak")}>
         <select value={speakLang} onChange={(e) => setSpeak(e.target.value)} className={inputClass}>
           {options}
         </select>
       </Field>
-      <Field label="I listen in">
+      <Field label={t("setup.listen")}>
         <select value={listenLang} onChange={(e) => setListen(e.target.value)} className={inputClass}>
           {options}
         </select>
       </Field>
       {error ? <Notice>{error}</Notice> : null}
       <Button type="submit" disabled={busy} className="h-16 w-full text-xl font-heading">
-        {busy ? "Saving…" : submitLabel}
+        {busy ? t("app.saving") : t(submitKey)}
       </Button>
     </form>
   );

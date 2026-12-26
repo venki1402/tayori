@@ -11,10 +11,10 @@ export async function POST(request: Request) {
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const name = typeof body.name === "string" ? body.name.trim() : "";
     if (name.length < 1 || name.length > 40) {
-      return Response.json({ error: "Enter your name (up to 40 characters)" }, { status: 400 });
+      return Response.json({ error: "Enter your name (up to 40 characters)", code: "bad_name" }, { status: 400 });
     }
     if (!isLang(body.speakLang) || !isLang(body.listenLang)) {
-      return Response.json({ error: "Pick both languages" }, { status: 400 });
+      return Response.json({ error: "Pick both languages", code: "bad_languages" }, { status: 400 });
     }
     // The row's id is taken from the verified token, never from the body.
     const { error } = await supabaseAdmin().from("profiles").upsert({

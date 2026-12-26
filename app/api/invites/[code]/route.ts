@@ -9,7 +9,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/invites/[co
   try {
     const { code } = await ctx.params;
     if (!/^[0-9a-f]{32}$/.test(code)) {
-      return Response.json({ error: "This invite link is not valid" }, { status: 404 });
+      return Response.json({ error: "This invite link is not valid", code: "invite_invalid" }, { status: 404 });
     }
     // groups reaches profiles two ways (creator, and members), so the
     // relationship to follow has to be named.
@@ -19,7 +19,7 @@ export async function GET(_request: Request, ctx: RouteContext<"/api/invites/[co
       .eq("invite_code", code)
       .maybeSingle();
     if (error) throw new Error(`invite read failed: ${error.message}`);
-    if (!data) return Response.json({ error: "This invite link is not valid" }, { status: 404 });
+    if (!data) return Response.json({ error: "This invite link is not valid", code: "invite_invalid" }, { status: 404 });
     return Response.json({
       name: data.name,
       invitedBy: (data.profiles as unknown as { display_name: string } | null)?.display_name ?? null,

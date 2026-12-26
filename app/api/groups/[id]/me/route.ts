@@ -9,7 +9,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/groups/[id
   try {
     const { id } = await ctx.params;
     if (!(await membership(session, id))) {
-      return Response.json({ error: "Group not found" }, { status: 404 });
+      return Response.json({ error: "Group not found", code: "group_not_found" }, { status: 404 });
     }
     const body = (await request.json().catch(() => ({}))) as { missedMentionPaused?: unknown };
     if (typeof body.missedMentionPaused !== "boolean") {

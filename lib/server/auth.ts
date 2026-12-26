@@ -19,7 +19,7 @@ export async function requireUser(request: Request): Promise<Session | Response>
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
   if (!url || !key) throw new Error("Supabase environment variables are not set");
-  if (!token) return Response.json({ error: "Sign in first" }, { status: 401 });
+  if (!token) return Response.json({ error: "Sign in first", code: "signed_out" }, { status: 401 });
 
   const db = createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -27,7 +27,7 @@ export async function requireUser(request: Request): Promise<Session | Response>
   });
   // Asks Supabase Auth whether the token is real and not expired.
   const { data, error } = await db.auth.getUser(token);
-  if (error || !data.user) return Response.json({ error: "Sign in first" }, { status: 401 });
+  if (error || !data.user) return Response.json({ error: "Sign in first", code: "signed_out" }, { status: 401 });
   return { userId: data.user.id, db };
 }
 

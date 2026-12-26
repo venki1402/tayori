@@ -1,6 +1,7 @@
 "use client";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { ApiError } from "./errors";
 
 let client: SupabaseClient | null = null;
 
@@ -26,11 +27,11 @@ export async function ensureSession(): Promise<void> {
   const { error } = await supabase().auth.signInAnonymously();
   if (!error) return;
   // Say which kind of failure it is: only one of these is fixed by waiting.
-  if (error.status === 429) {
-    throw new Error("Too many new people joined from this network in the last hour. Try again in a little while.");
-  }
-  if (error.code === "anonymous_provider_disabled") {
-    throw new Error("Joining is switched off on the server. Tell whoever runs this Tayori.");
-  }
-  throw new Error("Could not start a session. Check your connection and try again.");
+  const code =
+    error.status === 429
+      ? "too_many_joins"
+      : error.code === "anonymous_provider_disabled"
+        ? "joining_off"
+        : "session_start";
+  throw new ApiError(error.message, code, error.status ?? 0);
 }

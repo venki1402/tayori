@@ -17,9 +17,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]
   try {
     const { id } = await ctx.params;
     const mine = await membership(session, id);
-    if (!mine) return Response.json({ error: "Group not found" }, { status: 404 });
+    if (!mine) return Response.json({ error: "Group not found", code: "group_not_found" }, { status: 404 });
     if (mine.role !== "owner") {
-      return Response.json({ error: "Only the group's owner can close the show" }, { status: 403 });
+      return Response.json({ error: "Only the group's owner can close the show", code: "owner_only" }, { status: 403 });
     }
     const body = (await request.json().catch(() => ({}))) as { date?: unknown };
     const rebuild = typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date);

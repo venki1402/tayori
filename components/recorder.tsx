@@ -1,7 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useLang } from "@/components/i18n";
 import { Button } from "@/components/ui/button";
+import { Notice, bigButton, panel } from "@/components/ui/field";
+import type { Key } from "@/lib/i18n";
 
 const MAX_SECONDS = 28; // Saaras refuses anything over 30, so stop early.
 const MIME_CANDIDATES = ["audio/webm;codecs=opus", "audio/mp4", "audio/webm"];
@@ -14,14 +17,23 @@ function pickMime(): string {
   return MIME_CANDIDATES.find((m) => MediaRecorder.isTypeSupported(m)) ?? "";
 }
 
+/** Which instructions to show when the microphone is blocked. */
+function micHelp(): Key {
+  const ua = navigator.userAgent;
+  if (/iPhone|iPad|iPod/.test(ua)) return "mic.ios";
+  if (/Android/.test(ua)) return "mic.android";
+  return "mic.desktop";
+}
+
 export function Recorder({
   send,
-  label = "Record",
+  label,
 }: {
   send: (blob: Blob) => Promise<SendResult>;
-  /** What the start button says, for example "Reply". */
+  /** What the start button says. Defaults to "Record". */
   label?: string;
 }) {
+  const { t, problem } = useLang();
   const [phase, setPhase] = useState<Phase>("idle");
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
@@ -36,7 +48,7 @@ export function Recorder({
   useEffect(() => {
     return () => {
       if (timer.current) clearInterval(timer.current);
-      recorder.current?.stream.getTracks().forEach((t) => t.stop());
+      recorder.current?.stream.getTracks().forEach((track) => track.stop());
     };
   }, []);
 
@@ -51,13 +63,15 @@ export function Recorder({
     setResult(null);
     if (localUrl) URL.revokeObjectURL(localUrl);
     setLocalUrl(null);
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setError(t("rec.unsupported"));
+      return;
+    }
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     } catch {
-      setError(
-        "Tayori cannot use the microphone. Open your browser's site settings, allow the microphone for this site, then reload.",
-      );
+      setError(t(micHelp()));
       return;
     }
     const mimeType = pickMime();
@@ -67,7 +81,7 @@ export function Recorder({
       if (e.data.size > 0) chunks.current.push(e.data);
     };
     rec.onstop = () => {
-      stream.getTracks().forEach((t) => t.stop());
+      stream.getTracks().forEach((track) => track.stop());
       blob.current = new Blob(chunks.current, { type: rec.mimeType });
       setLocalUrl(URL.createObjectURL(blob.current));
       setPhase("recorded");
@@ -92,28 +106,26 @@ export function Recorder({
       setResult(await send(blob.current));
       setPhase("done");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setError(problem(err));
       setPhase("recorded");
     }
   }
 
-  const big = "h-20 w-full text-xl font-heading";
-
   return (
     <div className="flex flex-col gap-6">
       {phase === "idle" || phase === "done" ? (
-        <Button className={big} onClick={start}>
-          {phase === "done" ? "Record another" : label}
+        <Button className={bigButton} onClick={start}>
+          {phase === "done" ? t("rec.another") : (label ?? t("rec.record"))}
         </Button>
       ) : null}
 
       {phase === "recording" ? (
         <>
           <p className="text-center text-5xl font-heading tabular-nums" aria-live="polite">
-            {seconds}s <span className="text-lg font-base">of {MAX_SECONDS}</span>
+            {seconds} <span className="text-lg font-base">{t("rec.of", { max: MAX_SECONDS })}</span>
           </p>
-          <Button className={big} onClick={stop}>
-            Stop
+          <Button className={bigButton} onClick={stop}>
+            {t("rec.stop")}
           </Button>
         </>
       ) : null}
@@ -122,35 +134,24 @@ export function Recorder({
         <>
           {localUrl ? (
             <div>
-              <p className="mb-2">Your recording</p>
+              <p className="mb-2">{t("rec.yours")}</p>
               <audio controls src={localUrl} className="w-full" />
             </div>
           ) : null}
-          <Button className={big} onClick={submit} disabled={phase === "sending"}>
-            {phase === "sending" ? "Sending…" : "Send"}
+          <Button className={bigButton} onClick={submit} disabled={phase === "sending"}>
+            {phase === "sending" ? t("rec.sending") : t("rec.send")}
           </Button>
-          <Button
-            variant="neutral"
-            className="h-12 w-full text-lg"
-            onClick={start}
-            disabled={phase === "sending"}
-          >
-            Record again
+          <Button variant="neutral" className="h-12 w-full text-lg" onClick={start} disabled={phase === "sending"}>
+            {t("rec.again")}
           </Button>
         </>
       ) : null}
 
-      {error ? (
-        <p role="alert" className="rounded-base border-2 border-border bg-secondary-background p-4">
-          {error}
-        </p>
-      ) : null}
+      {error ? <Notice>{error}</Notice> : null}
 
       {result ? (
-        <div className="rounded-base border-2 border-border bg-secondary-background p-4">
-          {result.audioUrl ? (
-            <audio controls src={result.audioUrl} className="mb-3 w-full" />
-          ) : null}
+        <div className={`${panel} p-4`}>
+          {result.audioUrl ? <audio controls src={result.audioUrl} className="mb-3 w-full" /> : null}
           {result.lines.map((line) => (
             <p key={line} className="break-words">
               {line}
@@ -158,7 +159,6 @@ export function Recorder({
           ))}
         </div>
       ) : null}
-
     </div>
   );
 }

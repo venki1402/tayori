@@ -5,6 +5,7 @@ import { currentOpenShow } from "@/lib/server/group";
 import { membership, requireUser } from "@/lib/server/auth";
 import { isGroupType } from "@/lib/pipeline/persona";
 import { questionFor } from "@/lib/server/question";
+import { isSlackWebhook } from "@/lib/slack";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 /** Group home: members, who has sent a note for the next show, show status. */
@@ -14,7 +15,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
   try {
     const { id } = await ctx.params;
     const mine = await membership(session, id);
-    if (!mine) return Response.json({ error: "Group not found" }, { status: 404 });
+    if (!mine) return Response.json({ error: "Group not found", code: "group_not_found" }, { status: 404 });
 
     // Everything below is read as the member, so row-level security decides.
     const group = await session.db
@@ -53,7 +54,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
         .maybeSingle(),
       session.db
         .from("episodes")
-        .select("status, build_count")
+        .select("status, build_count, fail_reason")
         .eq("group_id", id)
         .eq("show_date", openShow)
         .maybeSingle(),
@@ -68,10 +69,13 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
     const lastDate = latest.data?.show_date as string | undefined;
     const streak = lastDate && lastDate >= addDays(openShow, -1) ? Number(latest.data?.streak ?? 0) : 0;
     const myRow = (members.data ?? []).find((m) => m.user_id === session.userId);
+    // Members learn only whether Slack is connected, never the address.
+    const secret = await supabaseAdmin().from("group_secrets").select("slack_webhook_url").eq("group_id", id).maybeSingle();
 
     return Response.json({
       id: g.id,
       giveToGet: g.give_to_get,
+      slackConnected: !!secret.data?.slack_webhook_url,
       streak,
       missedMentionPaused: myRow?.missed_mention_paused === true,
       name: g.name,
@@ -88,6 +92,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
         // How many of my own notes were kept out of this show.
         withheld,
         status: (open.data?.status as string | undefined) ?? "open",
+        // Set when the last attempt to make this show failed.
+        failReason: open.data?.status === "failed" ? ((open.data.fail_reason as string | null) ?? "unknown") : null,
         buildsLeft: Math.max(0, MAX_BUILDS_PER_SHOW - Number(open.data?.build_count ?? 0)),
       },
       latestShowDate: (latest.data?.show_date as string | undefined) ?? null,
@@ -114,11 +120,15 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/groups/[id
   try {
     const { id } = await ctx.params;
     const mine = await membership(session, id);
-    if (!mine) return Response.json({ error: "Group not found" }, { status: 404 });
+    if (!mine) return Response.json({ error: "Group not found", code: "group_not_found" }, { status: 404 });
     if (mine.role !== "owner") {
-      return Response.json({ error: "Only the group's owner can change this" }, { status: 403 });
+      return Response.json({ error: "Only the group's owner can change this", code: "owner_only" }, { status: 403 });
     }
-    const body = (await request.json().catch(() => ({}))) as { type?: unknown; giveToGet?: unknown };
+    const body = (await request.json().catch(() => ({}))) as {
+      type?: unknown;
+      giveToGet?: unknown;
+      slackWebhookUrl?: unknown;
+    };
     const change: Record<string, unknown> = {};
     if (body.type !== undefined) {
       if (!isGroupType(body.type)) {
@@ -132,11 +142,27 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/groups/[id
       }
       change.give_to_get = body.giveToGet;
     }
-    if (Object.keys(change).length === 0) {
+    // The Slack address lives in a table members cannot read. An empty
+    // string disconnects it.
+    if (body.slackWebhookUrl !== undefined) {
+      const url = body.slackWebhookUrl === "" ? null : body.slackWebhookUrl;
+      if (url !== null && !isSlackWebhook(url)) {
+        return Response.json(
+          { error: "That is not a Slack webhook address", code: "bad_webhook" },
+          { status: 400 },
+        );
+      }
+      const saved = await supabaseAdmin()
+        .from("group_secrets")
+        .upsert({ group_id: id, slack_webhook_url: url });
+      if (saved.error) throw new Error(`webhook save failed: ${saved.error.message}`);
+    } else if (Object.keys(change).length === 0) {
       return Response.json({ error: "Nothing to change" }, { status: 400 });
     }
-    const { error } = await supabaseAdmin().from("groups").update(change).eq("id", id);
-    if (error) throw new Error(`group update failed: ${error.message}`);
+    if (Object.keys(change).length > 0) {
+      const { error } = await supabaseAdmin().from("groups").update(change).eq("id", id);
+      if (error) throw new Error(`group update failed: ${error.message}`);
+    }
     return Response.json({ ok: true });
   } catch (err) {
     return errorResponse(err);

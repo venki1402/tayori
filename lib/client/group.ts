@@ -9,6 +9,7 @@ export type Group = {
   me: string;
   inviteCode: string;
   giveToGet: boolean;
+  slackConnected: boolean;
   streak: number;
   missedMentionPaused: boolean;
   cutoffTime: string;
@@ -20,16 +21,8 @@ export type Group = {
     buildsLeft: number;
     question: string;
     withheld: number;
+    failReason: string | null;
   };
   latestShowDate: string | null;
   members: Member[];
 };
-
-/** "27 December" from "2026-12-27". */
-export function niceDate(date: string): string {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-IN", {
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  });
-}

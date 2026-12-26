@@ -172,6 +172,27 @@ try {
   check("a voice reply is stored against the clip and goes in the next show", reply.status === 200 && replyRows.data?.length === 1 && replyRows.data[0].show_date === n3.body.showDate);
   check("a reply to something that is not a clip here is refused", (await ben(`/api/groups/${groupId}/notes`, replyForm(crypto.randomUUID()))).status === 400 && (await ben(`/api/groups/${groupId}/notes`, replyForm("nonsense"))).status === 400);
 
+
+  // Errors carry a code the screen can translate.
+  check("errors carry a code", (await outsider(`/api/groups/${groupId}`)).body.code === "group_not_found" && (await (await fetch(`${base}/api/me`)).json()).code === "signed_out");
+
+  // One file for sharing: only for someone who may play the show.
+  const file = await ben(`/api/groups/${groupId}/show/mp3`, { method: "POST" });
+  const mp3 = file.body.url ? await fetch(file.body.url) : null;
+  check("the show downloads as one MP3", file.status === 200 && mp3?.status === 200 && mp3.headers.get("content-type") === "audio/mpeg" && Number(mp3.headers.get("content-length")) > 20000);
+  const fileAgain = await ben(`/api/groups/${groupId}/show/mp3`, { method: "POST" });
+  const rendered = await admin.from("episode_variants").select("language, mp3_path").not("mp3_path", "is", null);
+  check("the file is made once and reused", fileAgain.status === 200 && rendered.data.filter((r) => r.mp3_path.includes("-en-IN-")).length >= 1);
+  check("an outsider cannot download it", (await outsider(`/api/groups/${groupId}/show/mp3`, { method: "POST" })).status === 404);
+
+  // Slack: owner only, Slack addresses only, never shown back.
+  check("a member cannot connect Slack", (await patchGroup(ben, { slackWebhookUrl: "https://hooks.slack.com/services/T0/B0/abc" })).status === 403);
+  check("an address that is not Slack's is refused", (await patchGroup(asha, { slackWebhookUrl: "https://evil.example/hook" })).body.code === "bad_webhook");
+  const connected = await patchGroup(asha, { slackWebhookUrl: "https://hooks.slack.com/services/T0000/B0000/notARealHook" });
+  const ashaGroup = (await asha(`/api/groups/${groupId}`)).body;
+  check("the owner connects Slack and only 'connected' is shown", connected.status === 200 && ashaGroup.slackConnected === true && !JSON.stringify(ashaGroup).includes("hooks.slack.com"));
+  check("members cannot read the address from the database", ((await createClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).from("group_secrets").select("*")).data ?? []).length === 0);
+
   const rebuilt = await asha(`/api/groups/${groupId}/build`, json({ date: firstShow }));
   check("owner can remake the first show", rebuilt.body.status === "ready" && rebuilt.body.reused === false);
 
@@ -191,6 +212,18 @@ try {
   check("the scheduled show gets built", status === "ready", status);
   const again = await (await cron(process.env.CRON_SECRET)).json();
   check("a second run finds nothing to do for it", !JSON.stringify(again).includes("error") && again.due === kicked.due - 1, JSON.stringify(again));
+
+  // Team group: the next show gets a written summary. The Slack address is
+  // fake, so the post fails, which must not stop the show.
+  await patchGroup(asha, { type: "team" });
+  const teamNote = await asha(`/api/groups/${groupId}/notes`, note());
+  const teamCat = (await admin.from("notes").select("category").eq("group_id", groupId).order("created_at", { ascending: false }).limit(1)).data[0].category;
+  check("a team note is sorted into a stand-up category", teamNote.status === 200 && ["done", "doing", "blocked", "decision"].includes(teamCat), teamCat);
+  const teamBuilt = await asha(`/api/groups/${groupId}/build`, json({}));
+  const teamShow = (await asha(`/api/groups/${groupId}/show`)).body.show;
+  check("a team show carries a written summary", teamBuilt.body.status === "ready" && typeof teamShow.summary === "string" && teamShow.summary.includes("update for"), JSON.stringify(teamBuilt.body));
+  const posted = (await admin.from("episodes").select("summary_posted_at").eq("id", teamBuilt.body.episodeId).single()).data;
+  check("a failed Slack post is not recorded as posted", posted.summary_posted_at === null);
 } catch (err) {
   failed++;
   console.log("FAIL threw:", err?.message);

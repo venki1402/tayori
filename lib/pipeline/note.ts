@@ -60,6 +60,8 @@ export async function processNote(input: {
   showDate: string;
   /** The member's speak-in language. */
   language: Lang;
+  /** Team groups are judged with stand-up categories. */
+  team?: boolean;
   /** Set when this note is a voice reply to an earlier clip. */
   replyToNoteId?: string | null;
   audio: Uint8Array;
@@ -138,7 +140,10 @@ export async function processNote(input: {
       // Prism: may it air, what kind of note is it, how newsworthy. A note is
       // never lost because this step failed; it airs with a middle rank.
       timed("prism", () =>
-        judgeNote({ gistEn: gist.gist_en, transcript: transcript.text }, `note:${noteId}:prism`).catch(
+        judgeNote(
+          { gistEn: gist.gist_en, transcript: transcript.text, team: input.team },
+          `note:${noteId}:prism`,
+        ).catch(
           (err: unknown): Judgement => {
             console.error(`prism failed: ${err instanceof Error ? err.message : "unknown"}`);
             return NEUTRAL;

@@ -9,6 +9,14 @@ export const CATEGORIES = {
 } as const;
 export type Category = keyof typeof CATEGORIES;
 
+/** A team's notes are sorted the way a stand-up is. */
+export const TEAM_CATEGORIES = {
+  done: "Something they finished.",
+  doing: "Something they are working on now or will do next.",
+  blocked: "Something that is stuck, or that they need help with.",
+  decision: "Something that needs someone to decide or approve.",
+} as const;
+
 const LEVELS = [
   "Small talk or a greeting with nothing new in it.",
   "An ordinary update about the day.",
@@ -27,7 +35,7 @@ export const UNSAFE_BELOW = 0.5;
 
 export type Judgement = {
   safeToAir: boolean;
-  category: Category;
+  category: string;
   /** 0 (small talk) to 100 (big news). */
   score: number;
 };
@@ -35,14 +43,17 @@ export type Judgement = {
 /** Used when Prism cannot be reached: the note airs, ranked in the middle. */
 export const NEUTRAL: Judgement = { safeToAir: true, category: "daily", score: 50 };
 
-export function toJudgement(answers: Record<"safe" | "category" | "newsworthy", Answer>): Judgement {
+export function toJudgement(
+  answers: Record<"safe" | "category" | "newsworthy", Answer>,
+  options: Record<string, string> = CATEGORIES,
+): Judgement {
   const { safe, category, newsworthy } = answers;
   return {
     safeToAir: safe.type === "noul" ? safe.noul >= UNSAFE_BELOW : true,
     category:
-      category.type === "choice" && category.choice in CATEGORIES
-        ? (category.choice as Category)
-        : "daily",
+      category.type === "choice" && category.choice in options
+        ? category.choice
+        : Object.keys(options)[1]!,
     score:
       newsworthy.type === "score"
         ? Math.round((Math.min(Math.max(newsworthy.score, 0), LEVELS.length - 1) / (LEVELS.length - 1)) * 100)
@@ -57,16 +68,17 @@ export function toJudgement(answers: Record<"safe" | "category" | "newsworthy", 
  * (a summary can smooth over exactly what makes a note unsafe).
  */
 export async function judgeNote(
-  input: { gistEn: string; transcript: string },
+  input: { gistEn: string; transcript: string; team?: boolean },
   ref: string,
 ): Promise<Judgement> {
+  const options: Record<string, string> = input.team ? TEAM_CATEGORIES : CATEGORIES;
   const answers = await decide(
     { summary_in_english: input.gistEn, original_words: input.transcript },
     {
       safe: {
         type: "noul",
         instructions:
-          "This is a voice note a person recorded for a private group of family or friends. Is it fine to play it to the whole group?",
+          "This is a voice note a person recorded for a private group of family, friends or colleagues. Is it fine to play it to the whole group?",
         criteria: {
           true: "An everyday personal update, news, plan, feeling or joke. Bad news, disagreement, complaints and mild swearing are all fine.",
           false:
@@ -76,7 +88,7 @@ export async function judgeNote(
       category: {
         type: "choice",
         instructions: "What kind of voice note is this?",
-        criteria: { ...CATEGORIES },
+        criteria: { ...options },
       },
       newsworthy: {
         type: "score",
@@ -87,9 +99,9 @@ export async function judgeNote(
     { ref },
     () => ({
       safe: { type: "noul", noul: 0.97 },
-      category: { type: "choice", choice: "daily", confidence: 0.6, probabilities: {} },
+      category: { type: "choice", choice: Object.keys(options)[1]!, confidence: 0.6, probabilities: {} },
       newsworthy: { type: "score", score: 2, confidence: 0.5, probabilities: {} },
     }),
   );
-  return toJudgement(answers);
+  return toJudgement(answers, options);
 }

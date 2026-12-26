@@ -3,7 +3,9 @@ import { pickSpan } from "@/lib/pipeline/clip";
 import { addDays, isDue, localNow, openShowDate, scheduledShowDate } from "@/lib/pipeline/dates";
 import { clipText } from "@/lib/pipeline/clip-text";
 import { dueShows } from "@/lib/pipeline/due";
-import { toJudgement } from "@/lib/pipeline/judge";
+import { TEAM_CATEGORIES, toJudgement } from "@/lib/pipeline/judge";
+import { renderSummary } from "@/lib/pipeline/summary";
+import { isSlackWebhook } from "@/lib/slack";
 import { hostVoice } from "@/lib/pipeline/persona";
 import { selectNotes } from "@/lib/pipeline/select";
 import { QUESTIONS, pickQuestion } from "@/lib/questions";
@@ -261,5 +263,43 @@ describe("personas and questions", () => {
   it("lets the host say ordinary words and punctuation", () => {
     const script = { greeting: "Hello: it's 10:30!", notes: [{ intro: "Here is a clip from Asha.", after: "Lovely." }], signoff: "Bye!" };
     expect(validateScript(script, ["n1"]).ok).toBe(true);
+  });
+});
+
+describe("team summary and Slack", () => {
+  it("lays out only the sections that have something in them", () => {
+    const text = renderSummary("Platform", "2026-12-28", {
+      done: ["Asha: shipped the login page"],
+      doing: [],
+      blocked: ["Ben: waiting for the API key"],
+      decisions: [],
+    });
+    expect(text).toBe(
+      "Platform: update for 2026-12-28\n\nDone\n• Asha: shipped the login page\n\nBlocked\n• Ben: waiting for the API key",
+    );
+  });
+  it("accepts only Slack's own webhook addresses", () => {
+    expect(isSlackWebhook("https://hooks.slack.com/services/T000/B000/abcDEF123")).toBe(true);
+    for (const bad of [
+      "http://hooks.slack.com/services/T000/B000/abc",
+      "https://hooks.slack.com.evil.example/services/T000/B000/abc",
+      "https://evil.example/?x=https://hooks.slack.com/services/T000/B000/abc",
+      "https://hooks.slack.com/services/T000/B000/abc?next=http://169.254.169.254",
+      "https://hooks.slack.com/services/T000",
+      "",
+      null,
+    ]) {
+      expect(isSlackWebhook(bad), String(bad)).toBe(false);
+    }
+  });
+  it("sorts a team's notes into stand-up categories", () => {
+    const answers = {
+      safe: { type: "noul" as const, noul: 0.9 },
+      category: { type: "choice" as const, choice: "blocked", confidence: 0.8, probabilities: {} },
+      newsworthy: { type: "score" as const, score: 2, confidence: 0.8, probabilities: {} },
+    };
+    expect(toJudgement(answers, TEAM_CATEGORIES).category).toBe("blocked");
+    // A family label is not a team category, so it falls back.
+    expect(toJudgement({ ...answers, category: { ...answers.category, choice: "fun" } }, TEAM_CATEGORIES).category).toBe("doing");
   });
 });
