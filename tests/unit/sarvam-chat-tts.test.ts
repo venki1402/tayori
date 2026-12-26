@@ -1,0 +1,160 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CapReachedError, SarvamError, chat, speak } from "@/lib/sarvam";
+import { setSpeechStore, speechHash } from "@/lib/sarvam/tts";
+import { setUsageStore } from "@/lib/sarvam/usage";
+import type { UsageRow } from "@/lib/sarvam/types";
+
+// No test here reaches api.sarvam.ai: fetch is always replaced.
+const ctx = { ref: "test:1" };
+const line = { text: "నమస్కారం", language: "te-IN" as const, voice: "kavitha_te_conversation" };
+
+function fakeUsage(spent = 0) {
+  const rows: UsageRow[] = [];
+  setUsageStore({ spentTodayInr: async () => spent, record: async (row) => void rows.push(row) });
+  return rows;
+}
+
+function fakeSpeech(initial: Record<string, string> = {}) {
+  const saved = new Map(Object.entries(initial));
+  setSpeechStore({
+    find: async (hash) => saved.get(hash) ?? null,
+    save: async ({ hash }) => {
+      saved.set(hash, `tts/${hash}.mp3`);
+      return `tts/${hash}.mp3`;
+    },
+  });
+  return saved;
+}
+
+const reply = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
+
+beforeEach(() => {
+  vi.stubEnv("SARVAM_API_KEY", "test-key");
+  vi.stubEnv("SARVAM_DAILY_CAP_INR", "50");
+  vi.stubEnv("SARVAM_MOCK", "0");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+  setUsageStore(null);
+  setSpeechStore(null);
+});
+
+describe("speak", () => {
+  it("pays once, then serves the same line from the cache", async () => {
+    const fetchMock = vi.fn(async () => reply(200, { audios: [Buffer.from("mp3").toString("base64")] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const rows = fakeUsage();
+    fakeSpeech();
+
+    const first = await speak(line, ctx);
+    const second = await speak(line, ctx);
+
+    expect(first.cached).toBe(false);
+    expect(second).toEqual({ audioPath: first.audioPath, cached: true });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(rows).toEqual([
+      { api: "tts", model: "bulbul:v4-flash", units: 8, unit: "character", cost_inr: 0.016, ref: "test:1" },
+    ]);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.sarvam.ai/text-to-speech");
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      text: "నమస్కారం",
+      language_code: "te-IN",
+      speaker: "kavitha_te_conversation",
+      model: "bulbul:v4-flash",
+      output_audio_codec: "mp3",
+    });
+  });
+
+  it("keys the cache on text, language and voice", () => {
+    const base = speechHash(line);
+    expect(speechHash({ ...line })).toBe(base);
+    expect(speechHash({ ...line, text: "నమస్తే" })).not.toBe(base);
+    expect(speechHash({ ...line, voice: "venkat_te_narration" })).not.toBe(base);
+    expect(speechHash({ ...line, language: "hi-IN" })).not.toBe(base);
+  });
+
+  it("never serves mock audio as real speech", async () => {
+    vi.stubEnv("SARVAM_MOCK", "1");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    const saved = fakeSpeech();
+    const mocked = await speak(line, ctx, async () => new Uint8Array([1]));
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(saved.has(speechHash(line))).toBe(false);
+    expect(mocked.audioPath).not.toContain(speechHash(line));
+  });
+
+  it("refuses before sending when the cap would be passed", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    fakeUsage(50);
+    fakeSpeech();
+    await expect(speak(line, ctx)).rejects.toBeInstanceOf(CapReachedError);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("refuses text over the 2,500 character limit", async () => {
+    fakeUsage();
+    fakeSpeech();
+    await expect(speak({ ...line, text: "x".repeat(2501) }, ctx)).rejects.toBeInstanceOf(SarvamError);
+  });
+});
+
+describe("chat", () => {
+  const opts = {
+    system: "s",
+    user: "u",
+    schema: { name: "thing", schema: { type: "object" } },
+    maxTokens: 200,
+    mock: () => ({ mocked: true }),
+  };
+
+  it("sends a bounded request with reasoning off and logs token cost", async () => {
+    const fetchMock = vi.fn(async () =>
+      reply(200, {
+        choices: [{ message: { content: '{"a":1}' }, finish_reason: "stop" }],
+        usage: { prompt_tokens: 1000, completion_tokens: 400 },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const rows = fakeUsage();
+
+    expect(await chat<unknown>(opts, ctx)).toEqual({ a: 1 });
+
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.sarvam.ai/v2/chat/completions");
+    expect(JSON.parse(init.body as string)).toMatchObject({
+      model: "sarvam-105b",
+      max_tokens: 200,
+      reasoning_effort: "none",
+      response_format: { type: "json_schema", json_schema: { name: "thing" } },
+    });
+    // 1000 in at ₹10/M plus 400 out at ₹25/M.
+    expect(rows).toEqual([
+      { api: "chat", model: "sarvam-105b", units: 1400, unit: "token", cost_inr: 0.02, ref: "test:1" },
+    ]);
+  });
+
+  it("logs the spend even when the answer is unusable", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      reply(200, {
+        choices: [{ message: { content: "not json" } }],
+        usage: { prompt_tokens: 10, completion_tokens: 10 },
+      }),
+    ));
+    const rows = fakeUsage();
+    await expect(chat(opts, ctx)).rejects.toBeInstanceOf(SarvamError);
+    expect(rows).toHaveLength(1);
+  });
+
+  it("returns the caller's fixture in mock mode", async () => {
+    vi.stubEnv("SARVAM_MOCK", "1");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await chat(opts, ctx)).toEqual({ mocked: true });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});

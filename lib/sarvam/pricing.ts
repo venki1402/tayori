@@ -14,3 +14,19 @@ const STT_INR_PER_MINUTE = 0.49;
 export function sttCostInr(durationSec: number): number {
   return (Math.ceil(durationSec) / 60) * STT_INR_PER_MINUTE;
 }
+
+const CHAT_INR_PER_M_INPUT = 10;
+const CHAT_INR_PER_M_OUTPUT = 25;
+const TTS_INR_PER_1000_CHARS = 2;
+
+/** Sarvam 105B. Reasoning tokens are part of completionTokens. */
+export function chatCostInr(promptTokens: number, completionTokens: number): number {
+  return (
+    (promptTokens * CHAT_INR_PER_M_INPUT + completionTokens * CHAT_INR_PER_M_OUTPUT) / 1_000_000
+  );
+}
+
+/** Bulbul v4 Flash is billed per character of input text. */
+export function ttsCostInr(characters: number): number {
+  return (characters / 1000) * TTS_INR_PER_1000_CHARS;
+}

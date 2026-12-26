@@ -71,6 +71,23 @@ export async function toMp3(
   }
 }
 
+/** A quiet tone, used as stand-in host speech in mock mode. */
+export async function tone(seconds: number): Promise<Uint8Array> {
+  const dir = await mkdtemp(join(tmpdir(), "tayori-"));
+  try {
+    const outPath = join(dir, "tone.mp3");
+    await run([
+      "-hide_banner", "-nostdin", "-y",
+      "-f", "lavfi", "-i", `sine=frequency=330:duration=${seconds.toFixed(2)}`,
+      "-af", "volume=0.2", "-ac", "1", "-ar", "44100", "-b:a", "64k",
+      outPath,
+    ]);
+    return new Uint8Array(await readFile(outPath));
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 export async function ffmpegVersion(): Promise<string> {
   if (!ffmpegPath) throw new AudioError("ffmpeg binary not found");
   return new Promise((resolve, reject) => {

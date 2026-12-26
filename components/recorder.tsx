@@ -17,14 +17,13 @@ function pickMime(): string {
 export function Recorder({
   send,
 }: {
-  send: (blob: Blob, passcode: string) => Promise<SendResult>;
+  send: (blob: Blob) => Promise<SendResult>;
 }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [localUrl, setLocalUrl] = useState<string | null>(null);
   const [result, setResult] = useState<SendResult | null>(null);
-  const [passcode, setPasscode] = useState("");
 
   const recorder = useRef<MediaRecorder | null>(null);
   const chunks = useRef<Blob[]>([]);
@@ -32,8 +31,6 @@ export function Recorder({
   const timer = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- read once after mount; localStorage is not available on the server
-    setPasscode(localStorage.getItem("tayori-passcode") ?? "");
     return () => {
       if (timer.current) clearInterval(timer.current);
       recorder.current?.stream.getTracks().forEach((t) => t.stop());
@@ -88,9 +85,8 @@ export function Recorder({
     if (!blob.current) return;
     setError(null);
     setPhase("sending");
-    localStorage.setItem("tayori-passcode", passcode);
     try {
-      setResult(await send(blob.current, passcode));
+      setResult(await send(blob.current));
       setPhase("done");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
@@ -160,15 +156,6 @@ export function Recorder({
         </div>
       ) : null}
 
-      <label className="flex flex-col gap-2">
-        <span>Passcode</span>
-        <input
-          value={passcode}
-          onChange={(e) => setPasscode(e.target.value)}
-          autoComplete="off"
-          className="h-12 rounded-base border-2 border-border bg-secondary-background px-3 text-lg"
-        />
-      </label>
     </div>
   );
 }
