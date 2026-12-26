@@ -1,6 +1,6 @@
 # Progress
 
-Updated 26 Dec 2026, phase 2 built; waiting on three settings and a two-phone test.
+Updated 26 Dec 2026, phase 2 done.
 
 ## Done
 
@@ -23,7 +23,7 @@ Updated 26 Dec 2026, phase 2 built; waiting on three settings and a two-phone te
 | --- | --- | --- |
 | 0. Foundations | Next.js app, Supabase project, palette, Sarvam wrapper with mock mode and usage log, one live transcription | Done. Deployed at tayori.venki.tech; one live transcription made |
 | 1. Thin slice | One hard-coded group, one language, record to episode | Done. Recorded on two phones and played, in Telugu and English |
-| 2. Groups and languages | Sign-in, invites, per-language variants, cut-off schedule, clip translation | Built and deployed. Verified end to end in mock mode only. Blocked on anonymous sign-in and CRON_SECRET |
+| 2. Groups and languages | Sign-in, invites, per-language variants, cut-off schedule, clip translation | Done. Two phones in Telugu and English heard the same show in their own language; a show built itself on schedule |
 | 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Not started |
 | 4. Engagement | Give-to-get, call-ins, streak, who we missed, clip transcripts, weekly special | Not started |
 | 5. Teams and polish | Team preset, Slack summary, MP3, interface languages, error states | Not started |
@@ -31,17 +31,12 @@ Updated 26 Dec 2026, phase 2 built; waiting on three settings and a two-phone te
 
 ## Next
 
-1. Developer turns on anonymous sign-ins in Supabase.
-2. Developer adds `CRON_SECRET` to Vercel (same value as `.env.local`) and
-   redeploys.
-3. Two-phone test: create a group, invite the second phone with a different
-   listening language, both record, owner closes the show, each plays it,
-   tap "Read what X said".
-4. Schedule test: let the 06:00 show build itself, or move a test group's
-   cut-off a few minutes ahead.
-5. Developer listens to the nine new host voices.
-6. Phase 3 plan.
-7. Still open: API data retention on the Sarvam dashboard.
+1. Phase 3 plan (Prism scoring, safe-to-air, headline, group personas,
+   question of the day).
+2. Developer taps "Read what X said" in the player. Clip translation has
+   not been exercised live from the app: no row exists yet.
+3. Developer listens to the nine new host voices.
+4. Still open: API data retention on the Sarvam dashboard.
 
 ## Known problems and things not verified
 
@@ -103,7 +98,12 @@ Updated 26 Dec 2026, phase 2 built; waiting on three settings and a two-phone te
   switched off on the project); a live build in a third language; the
   scheduler building a real show (it fires and reaches the app, which
   answers 401 until `CRON_SECRET` is set on Vercel).
-- Spend so far: ₹10.13.
+- Verified live on 26 Dec: anonymous sign-in, create, invite, join on a
+  second phone, a two-language show closed by the owner (20 s to build),
+  and a show built by the scheduler at its 22:45 cut-off (started 3 s after
+  the minute, ready 22 s later).
+- Spend so far: ₹15.14 (speech ₹10.76, transcription ₹2.18, translation
+  ₹1.28, 105B ₹0.97).
 
 ## Corrections to CLAUDE.md facts
 
