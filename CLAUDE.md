@@ -92,4 +92,15 @@ security), pnpm.
 
 ## Commands
 
-(Fill in during phase 0: dev, test, lint, typecheck, migrate, deploy.)
+- `pnpm dev`: run the app at http://localhost:3000 (mock mode unless
+  `SARVAM_MOCK=0` is in `.env.local`).
+- `pnpm test`: unit tests. Never reach Sarvam; `fetch` is replaced.
+- `pnpm test:rls`: row-level security test. Runs against the real Supabase
+  project with throwaway users and cleans up after itself.
+- `pnpm lint` and `pnpm typecheck`.
+- `pnpm build`, then `pnpm start` to run the production build locally.
+- Migrate: write SQL in a new file under `supabase/migrations/`
+  (`supabase migration new <name> </dev/null`, which hangs without the
+  redirect), then `supabase db push --remote -p "$SUPABASE_DB_PASSWORD"`.
+  There is no local database; Docker is not used.
+- Deploy: push to `main`. Vercel builds and deploys it.

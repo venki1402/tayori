@@ -1,19 +1,27 @@
 # Progress
 
-Updated 26 Dec 2026, after the open decisions were settled.
+Updated 26 Dec 2026, phase 0 built locally; deployment and the live call remain.
 
 ## Done
 
-- Orientation: PROJECT.md read, Sarvam limits and prices verified against
-  the docs, first decisions recorded in decisions.md.
-- Git repository initialised with a GitHub remote. `.gitignore` covers all
-  env files.
+- Orientation and decisions D1 to D17.
+- Next.js 16 app with the blue neobrutalism palette.
+- Record page: tap to record, stops at 28 seconds, send, see the transcript
+  and play the converted MP3.
+- ffmpeg conversion to MP3 on the server (`ffmpeg-static`).
+- Schema migration applied to the `tayori` Supabase project, row-level
+  security on every table, private `audio` bucket.
+- `lib/sarvam/` with mock mode, daily cap, usage log, and `transcribe`.
+- Verified by running: 8 unit tests, 6 row-level security tests against the
+  real project, lint, typecheck, production build, and the full request in
+  mock mode with curl (401 without passcode, transcript and playable signed
+  URL with it, 400 for a 40-second file).
 
 ## Phases
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| 0. Foundations | Next.js app, Supabase project, palette, Sarvam wrapper with mock mode and usage log, one live transcription | Not started. Plan awaiting approval |
+| 0. Foundations | Next.js app, Supabase project, palette, Sarvam wrapper with mock mode and usage log, one live transcription | Built and verified locally in mock mode. Not deployed; live call not made |
 | 1. Thin slice | One hard-coded group, one language, record to episode | Not started |
 | 2. Groups and languages | Sign-in, invites, per-language variants, cut-off schedule | Not started |
 | 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Not started |
@@ -23,12 +31,14 @@ Updated 26 Dec 2026, after the open decisions were settled.
 
 ## Next
 
-1. Developer approves the phase 0 plan.
-2. Developer fills the empty values in `.env.local` (names are in
-   `.env.example`).
-3. Phone test of recording and clip playback on an iPhone and an Android
-   phone, as soon as the record page is deployed.
+1. Developer imports the repo into Vercel and sets the environment
+   variables (list in architecture.md), with `SARVAM_MOCK=1` first.
+2. Phone test on the deployed site in mock mode: iPhone and Android record,
+   send, and play the converted MP3. Costs nothing.
+3. Set `SARVAM_MOCK=0` on Vercel, redeploy, make the one live recording
+   (at most about ₹0.25). Check the `usage_log` row and the dashboard balance.
 4. Developer sets a data retention period on the Sarvam dashboard.
+5. Phase 1 plan.
 
 ## Known problems and things not verified
 
@@ -39,8 +49,16 @@ Updated 26 Dec 2026, after the open decisions were settled.
 - Not verified: how a Bulbul persona built for one language sounds in
   another. Bengali and Gujarati have 3 personas each, Malayalam and Punjabi
   4.
-- Not verified: that ffmpeg runs inside a Vercel function within the 250 MB
-  bundle limit.
+- Not verified: that ffmpeg runs inside a Vercel function. It works in a
+  local production build and the binary is in the route's file trace.
+- Not verified: the recorder in any real browser. It was only type-checked
+  and built; the endpoint was tested with curl.
+- Not verified: the live Saaras call. The request shape is unit-tested
+  against the documented fields only.
+- The first migration was pushed empty by mistake, then the history was
+  repaired and the real one applied. The project is in the right state.
+- `tests/rls` runs against the real project because Docker is not running.
+- Two or three test MP3s are in the `audio` bucket under `smoke/`.
 - `sarvamai` on npm is 1.1.25; the docs say the newest Odia, Malayalam,
   Tamil, Telugu and Kannada voice types need 1.1.26.
 - Sarvam 105B has reasoning on by default, billed as output tokens, and

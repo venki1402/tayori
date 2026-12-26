@@ -112,3 +112,36 @@ Entries marked OPEN are waiting on an answer and must not be built on.
   until the first live call shows how a rupee of usage moves the balance.
 - Still to do by the developer: set a data retention period (the default
   keeps data indefinitely).
+
+## D14. Sarvam is called with plain `fetch`, not the `sarvamai` SDK (26 Dec 2026)
+
+- Options: the `sarvamai` SDK (what PROJECT.md says); `fetch` against the
+  REST endpoints.
+- Choice: `fetch`, inside `lib/sarvam/http.ts` only.
+- Reason: the endpoints and fields were verified against the OpenAPI spec,
+  the npm SDK (1.1.25) is behind the docs (1.1.26), and one dependency fewer.
+- Chosen by Claude during phase 0 without asking; easy to reverse because
+  nothing outside `lib/sarvam/` knows which is used.
+
+## D15. Clients only read; all writes go through the server (26 Dec 2026)
+
+- Options: insert and update policies per table; select policies only.
+- Choice: row-level security has select policies only. Every write happens
+  in a server route using the secret key, after the route has checked who is
+  asking. `anon` has no privileges at all.
+- Reason: every write here needs server work anyway (ffmpeg, Sarvam, caps),
+  and read-only policies are small enough to test fully.
+
+## D16. Temporary passcode on public endpoints (26 Dec 2026)
+
+- Choice: `/api/transcribe` requires the `DEMO_PASSCODE` header until
+  sign-in exists in phase 2. The daily cap (`SARVAM_DAILY_CAP_INR`, ₹50)
+  is enforced inside the wrapper; with no cap set, live calls are refused.
+- Reason: the repo is public and the endpoint spends credits.
+
+## D17. Saaras receives the converted MP3, not the raw recording (26 Dec 2026)
+
+- Choice: the upload is converted to mono MP3 first; that file is stored,
+  sent to Saaras, and later cut into clips.
+- Reason: word timestamps then refer to the same file the clips are cut
+  from, whatever the phone recorded.
