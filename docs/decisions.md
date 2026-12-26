@@ -293,3 +293,28 @@ Entries marked OPEN are waiting on an answer and must not be built on.
   run at the same time (store with transcribe, Prism with clip cutting).
 - Result, measured live on a 15-second note: 2.8 seconds, of which 2.2 on
   the server. The reply carries per-step timings for diagnosis.
+
+## D26. Phase 4: engagement rules (27 Dec 2026)
+
+Signed off by the developer as tables in the phase 4 plan; implemented as
+pure functions in `lib/pipeline/engagement.ts`, one test per table row.
+
+- Weekly special: dropped from this phase. It needs a second kind of
+  episode and a show list; revisit after phase 5 if time is left.
+- Give-to-get: the latest show is unlocked for a member who sent a note for
+  it or since (a withheld or removed note counts, a failed one does not),
+  who joined after it was built, or whose group has the setting off. It is
+  enforced on the server: a locked member receives no manifest and no audio
+  links. On by default; team groups are created with it off.
+- Group streak: a show extends the streak when at least half the members
+  (rounded up) sent a note; otherwise it resets to 0. A day with no show
+  breaks it. The streak, contributor count and member count are stored on
+  the episode at build time. Rejected: computing it on the fly, which would
+  change when someone joins or a show is remade.
+- Who we missed: the host's sign-off names at most two members who sent
+  nothing, never someone who opted out, whose note was withheld, or who
+  joined less than a day ago.
+- Call-ins: a voice reply to a member's clip is an ordinary note with
+  `reply_to_note_id`, aired in the next show and introduced as an answer.
+  Host lines cannot be replied to.
+- The host celebrates the streak at 3, 7, 14, 21, 30, 50 and 100 days.

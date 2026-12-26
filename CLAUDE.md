@@ -103,6 +103,8 @@ security), pnpm.
 - `ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/e2e-live.ts https://<site> <dir>`:
   the same flow LIVE on a deployed site with spoken notes made by Bulbul in
   three languages. Costs about ₹10. Ask before running it.
+  `scripts/e2e-live-engagement.ts` does the same for give-to-get, the
+  streak, who we missed and voice replies, for about ₹6.
 - `pnpm lint` and `pnpm typecheck`.
 - `pnpm build`, then `pnpm start` to run the production build locally.
 - Migrate: write SQL in a new file under `supabase/migrations/`

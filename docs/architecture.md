@@ -1,6 +1,6 @@
 # Architecture
 
-How the system works now. Updated at the end of phase 3 (27 Dec 2026).
+How the system works now. Updated at the end of phase 4 (27 Dec 2026).
 
 ## The shape
 
@@ -48,10 +48,11 @@ user.
 | `POST /api/groups` | signed in + creation code | Create a group |
 | `POST /api/groups/join` | signed in + invite code | Join |
 | `GET /api/groups/<id>` | member | Members, who has sent, show status, question of the day |
-| `PATCH /api/groups/<id>` | owner | Change the group type |
-| `POST /api/groups/<id>/notes` | member | Send a note |
+| `PATCH /api/groups/<id>` | owner | Change the group type or give-to-get |
+| `PATCH /api/groups/<id>/me` | member | Whether the host may say I was missed |
+| `POST /api/groups/<id>/notes` | member | Send a note, or a voice reply to a clip |
 | `POST /api/groups/<id>/build` | owner | Close the open show now, or remake one |
-| `GET /api/groups/<id>/show` | member | Latest show in my listening language |
+| `GET /api/groups/<id>/show` | member | Latest show in my listening language, or "locked" under give-to-get |
 | `GET /api/groups/<id>/notes/<note>/text` | member | Clip text in my language |
 | `POST /api/cron/build-due` | `CRON_SECRET` | Build shows whose cut-off passed |
 
@@ -87,6 +88,8 @@ Called by the owner's button and by the schedule. Same function.
 2. notes that may air (Prism did not withhold them), best score first,
    at most 8, at least one per member: lib/pipeline/select.ts.
    None -> status "empty". The first is the headline.
+   lib/pipeline/engagement.ts: who gave, the streak, who was missed.
+   A call-in carries what it is answering into the script.
 3. persona and voice from the group type: lib/pipeline/persona.ts
    languages = members' listening languages, most common first, at most 3
    for each language:
@@ -98,7 +101,8 @@ Called by the owner's button and by the schedule. Same function.
      lib/sarvam speak       Bulbul per host line, three at a time;
                             tts_cache checked first
      episode_variants row   the manifest for that language
-4. episodes status "ready"; any failure -> "failed"
+4. episodes status "ready", with streak, contributor and member counts;
+   any failure -> "failed"
 ```
 
 ## Show dates and the schedule
@@ -114,7 +118,9 @@ shows afterwards.
 
 `GET /api/groups/<id>/show` reads the latest ready episode and its variants
 as the member, picks the member's listening language, and swaps each storage
-path for a one-hour signed link. The player uses one audio element and moves
+path for a one-hour signed link. Before any link is made it applies
+give-to-get: a member who has not sent a note gets `locked: true` and
+nothing else. The player uses one audio element and moves
 to the next segment when the current one ends. "Read what X said" fetches
 the clip's words, translated by Mayura if the note is in another language.
 
@@ -169,7 +175,8 @@ Schema lives in `supabase/migrations/`. Tables: `profiles`, `groups`,
 - All writes go through server routes using the secret key.
 - `tests/rls/rls.test.ts` proves the above with two users in two groups.
 
-Not used yet: `listens`, `group_secrets`.
+Not used yet: `listens`, `group_secrets`. Give-to-get and the streak are
+worked out from notes and stored on episodes, so `listens` was not needed.
 
 There is no local database. Local runs and `scripts/e2e-mock.mjs` use the
 real project; the script deletes what it creates.
@@ -192,5 +199,5 @@ The app's public address is also in Vault, as `app_url`.
 
 ## Not built yet
 
-Give-to-get, call-ins, streaks, who we missed, weekly special, Slack, MP3
-export.
+Weekly special, Slack summary for teams, MP3 export, interface text in the
+listening language.

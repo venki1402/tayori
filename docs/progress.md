@@ -1,6 +1,6 @@
 # Progress
 
-Updated 27 Dec 2026, phase 3 done and tested live end to end by script.
+Updated 27 Dec 2026, phase 4 done and tested live end to end by script.
 
 ## Done
 
@@ -25,16 +25,18 @@ Updated 27 Dec 2026, phase 3 done and tested live end to end by script.
 | 1. Thin slice | One hard-coded group, one language, record to episode | Done. Recorded on two phones and played, in Telugu and English |
 | 2. Groups and languages | Sign-in, invites, per-language variants, cut-off schedule, clip translation | Done. Two phones in Telugu and English heard the same show in their own language; a show built itself on schedule |
 | 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Done. Verified live on the deployed site by `scripts/e2e-live.ts` (30 checks, three languages). No person has listened to the result yet |
-| 4. Engagement | Give-to-get, call-ins, streak, who we missed, clip transcripts, weekly special | Not started |
+| 4. Engagement | Give-to-get, call-ins, streak, who we missed, clip transcripts | Done, except the weekly special (dropped, D26). Verified live by `scripts/e2e-live-engagement.ts`. No person has used the new screens yet |
 | 5. Teams and polish | Team preset, Slack summary, MP3, interface languages, error states | Not started |
 | 6. Ship | Demo groups, README, video, submission | Not started |
 
 ## Next
 
-1. Developer joins the "Test family" group by its invite link and listens
-   to the family and friends shows; then it can be deleted.
-3. Phase 4 plan.
-5. Still open: API data retention on the Sarvam dashboard.
+1. Phase 5 plan (team preset, Slack summary, MP3 export, interface text in
+   the listening language, empty and error states).
+2. Developer tries the new screens: the locked show, "Reply by voice", the
+   two switches in settings, the streak line on the group home.
+3. Developer listens to the "Test family" shows, then that group can go.
+4. Still open: API data retention on the Sarvam dashboard.
 
 ## Known problems and things not verified
 
@@ -120,7 +122,13 @@ Updated 27 Dec 2026, phase 3 done and tested live end to end by script.
   added in phase 3 in a browser.
 - Sending a note took 13 to 16 s; after moving functions to Mumbai and
   running steps in parallel it takes 2.8 s (D25). Builds were not re-timed.
-- Spend so far: about ₹26.20.
+- Phase 4 live run (27 Dec, ₹5.10): two consecutive shows in one group. A
+  member who gave nothing got no audio and was named by the host; a voice
+  reply aired the next day introduced as an answer; the streak carried over
+  and the host celebrated day three; sending a note unlocked the show.
+- Timings after the region fix: a note 1.2 to 2.4 s; a show of 2 notes in 2
+  languages 5 s (before: 3 notes in 3 languages took 26 to 31 s).
+- Spend so far: about ₹31.50.
 
 ## Corrections to CLAUDE.md facts
 
