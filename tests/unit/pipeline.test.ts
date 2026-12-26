@@ -190,6 +190,10 @@ describe("clipText", () => {
   it("returns only the words heard in the clip", () => {
     expect(clipText("whole transcript", words, 7, 9.4, 1000)).toBe("w10 w11 w12 w13");
   });
+  it("leaves out a word that only starts inside the clip", () => {
+    // w13 runs 9.1 to 9.6; a clip ending at 9.2 does not really contain it.
+    expect(clipText("whole transcript", words, 7, 9.2, 1000)).toBe("w10 w11 w12");
+  });
   it("falls back to the transcript without timestamps or a span", () => {
     const untimed = words.map((w) => ({ ...w, start: null, end: null }));
     expect(clipText("whole transcript", untimed, 7, 9.4, 1000)).toBe("whole transcript");

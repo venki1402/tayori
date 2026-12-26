@@ -100,6 +100,9 @@ security), pnpm.
 - `node scripts/e2e-mock.mjs http://localhost:3111 <recording.webm>`: the
   whole group flow over HTTP against a local server started with
   `SARVAM_MOCK=1 pnpm start -p 3111`. Refuses to run against a live server.
+- `ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/e2e-live.ts https://<site> <dir>`:
+  the same flow LIVE on a deployed site with spoken notes made by Bulbul in
+  three languages. Costs about ₹10. Ask before running it.
 - `pnpm lint` and `pnpm typecheck`.
 - `pnpm build`, then `pnpm start` to run the production build locally.
 - Migrate: write SQL in a new file under `supabase/migrations/`

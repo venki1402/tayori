@@ -13,9 +13,13 @@ export function clipText(
 ): string {
   let text = transcript;
   if (words && clipStart !== null && clipEnd !== null) {
-    const inside = words.filter(
-      (w) => w.start !== null && w.end !== null && w.start >= clipStart - 0.25 && w.end <= clipEnd + 0.25,
-    );
+    // A word belongs to the clip if its middle falls inside it. Testing the
+    // edges with a tolerance pulled in the first word of the next sentence.
+    const inside = words.filter((w) => {
+      if (w.start === null || w.end === null) return false;
+      const middle = (w.start + w.end) / 2;
+      return middle >= clipStart && middle <= clipEnd;
+    });
     if (inside.length > 0) text = inside.map((w) => w.text).join(" ");
   }
   text = text.trim();

@@ -1,6 +1,6 @@
 # Progress
 
-Updated 27 Dec 2026, phase 3 built; waiting on a live two-group test.
+Updated 27 Dec 2026, phase 3 done and tested live end to end by script.
 
 ## Done
 
@@ -24,21 +24,19 @@ Updated 27 Dec 2026, phase 3 built; waiting on a live two-group test.
 | 0. Foundations | Next.js app, Supabase project, palette, Sarvam wrapper with mock mode and usage log, one live transcription | Done. Deployed at tayori.venki.tech; one live transcription made |
 | 1. Thin slice | One hard-coded group, one language, record to episode | Done. Recorded on two phones and played, in Telugu and English |
 | 2. Groups and languages | Sign-in, invites, per-language variants, cut-off schedule, clip translation | Done. Two phones in Telugu and English heard the same show in their own language; a show built itself on schedule |
-| 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Built and deployed. Verified end to end in mock mode; Prism, personas and question translation verified live with text. Not yet heard in a real show |
+| 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Done. Verified live on the deployed site by `scripts/e2e-live.ts` (30 checks, three languages). No person has listened to the result yet |
 | 4. Engagement | Give-to-get, call-ins, streak, who we missed, clip transcripts, weekly special | Not started |
 | 5. Teams and polish | Team preset, Slack summary, MP3, interface languages, error states | Not started |
 | 6. Ship | Demo groups, README, video, submission | Not started |
 
 ## Next
 
-1. Developer confirms the 0.5 safety threshold (D24).
-2. Live test: record notes in a family group and close the show; change
-   the group to friends, record, close again; compare how they sound.
-3. A show with a third listening language (ten-language check).
-4. Developer taps "Read what X said" in the player; still never exercised
-   live from the app.
-5. Phase 4 plan.
-6. Still open: API data retention on the Sarvam dashboard.
+1. Developer joins the "Test family" group by its invite link and listens
+   to the family and friends shows; then it can be deleted.
+2. Developer confirms the 0.5 safety threshold (D24).
+3. Phase 4 plan.
+4. Sending a note takes 13 to 16 seconds on the live site. Worth shortening.
+5. Still open: API data retention on the Sarvam dashboard.
 
 ## Known problems and things not verified
 
@@ -112,7 +110,17 @@ Updated 27 Dec 2026, phase 3 built; waiting on a live two-group test.
 - Phase 3, not verified: Prism on a real recorded note; a real show ordered
   by score; how the personas sound when spoken; the home screen showing the
   question; a real note being withheld.
-- Spend so far: ₹15.53.
+- Live run on 27 Dec (`scripts/e2e-live.ts`, ₹10.50): spoken notes made
+  with Bulbul in Telugu, English and Hindi went through the deployed site as
+  three anonymous members. Checked: language detection, word timing, Prism
+  ranking (84 > 53 > 12), a note reading an OTP and card number withheld
+  and hidden from others, clip lengths and sentence endings, a show per
+  language with the news as headline, every English segment audible, clip
+  text translated and cached, friends show with different voices, late
+  notes moving to the next show. Build times: 31 s and 26 s.
+- Still not verified by anyone: what the shows sound like, and every screen
+  added in phase 3 in a browser.
+- Spend so far: about ₹26.
 
 ## Corrections to CLAUDE.md facts
 
