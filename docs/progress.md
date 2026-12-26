@@ -1,6 +1,6 @@
 # Progress
 
-Updated 26 Dec 2026, end of the orientation session.
+Updated 26 Dec 2026, after the open decisions were settled.
 
 ## Done
 
@@ -13,7 +13,7 @@ Updated 26 Dec 2026, end of the orientation session.
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| 0. Foundations | Next.js app, Supabase project, palette, Sarvam wrapper with mock mode and usage log, one live transcription | Not started. Blocked on O1, O2 and personal account details |
+| 0. Foundations | Next.js app, Supabase project, palette, Sarvam wrapper with mock mode and usage log, one live transcription | Not started. Plan awaiting approval |
 | 1. Thin slice | One hard-coded group, one language, record to episode | Not started |
 | 2. Groups and languages | Sign-in, invites, per-language variants, cut-off schedule | Not started |
 | 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Not started |
@@ -23,12 +23,12 @@ Updated 26 Dec 2026, end of the orientation session.
 
 ## Next
 
-1. Developer answers the open items in decisions.md (O1 to O6).
-2. Developer creates personal Supabase and hosting accounts and puts the
-   keys in `.env.local`.
+1. Developer approves the phase 0 plan.
+2. Developer fills the empty values in `.env.local` (names are in
+   `.env.example`).
 3. Phone test of recording and clip playback on an iPhone and an Android
-   phone, before pipeline code.
-4. Phase 0 plan, then build.
+   phone, as soon as the record page is deployed.
+4. Developer sets a data retention period on the Sarvam dashboard.
 
 ## Known problems and things not verified
 
@@ -46,6 +46,8 @@ Updated 26 Dec 2026, end of the orientation session.
 - Sarvam 105B has reasoning on by default, billed as output tokens, and
   `max_tokens` must be set on `/v2`. The wrapper must set both explicitly.
 - pnpm is not installed on this machine; corepack is.
+- Supabase CLI 3.8.0 is installed and logged in. A project named `tayori`
+  exists in Mumbai (ap-south-1); it is not linked to the repo yet.
 - No live Sarvam call has been made. Spend so far: ₹0.
 
 ## Corrections to CLAUDE.md facts

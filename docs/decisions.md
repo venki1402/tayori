@@ -56,17 +56,59 @@ Entries marked OPEN are waiting on an answer and must not be built on.
 - Choice: `.gitignore` ignores `.env` and `.env.*` except `.env.example`.
   `SARVAM_API_KEY` currently lives in `.env`.
 
-## OPEN
+## D8. Auth: Supabase anonymous sign-in, not Clerk (26 Dec 2026)
 
-- O1. Auth: Clerk (developer's suggestion) or Supabase anonymous sign-in
-  (Claude's recommendation). See the 26 Dec session for the case each way.
-- O2. Hosting: Vercel Hobby with ffmpeg bundled and Supabase pg_cron as the
-  scheduler (Claude's recommendation), or another free tier.
-- O3. Normalise audio at upload with ffmpeg and cut each clip into its own
-  file, instead of seeking inside raw browser recordings.
-- O4. An owner-only "close today's show now" button that calls the same
-  build function as the schedule, and no generic `jobs` table.
-- O5. Build order: pull Mayura and ten-language verification into phases 2
-  and 3; weekly special, MP3 sharing and Slack are first to drop.
-- O6. Sarvam dashboard: credit-to-rupee rate, plan tier, data retention
-  period.
+- Options: Clerk; Supabase Auth with anonymous sign-in on the invite link.
+- Choice: Supabase. An invite link creates an anonymous session, so a member
+  records before giving any account details. Upgrading to an email account
+  comes later if time allows.
+- Reason: Clerk has no guest session, needs a production domain and DNS, and
+  changes row-level security to third-party tokens. Supabase gives the same
+  result with one vendor fewer.
+- Cost accepted: an anonymous member who clears their browser loses their
+  account until upgrade exists. Anonymous sign-ins are limited to 30 an hour
+  per IP address.
+
+## D9. Hosting: Vercel Hobby, scheduler in Supabase (26 Dec 2026)
+
+- Options: Railway; Vercel; Cloudflare.
+- Choice: Vercel Hobby for the app. Supabase `pg_cron` calls a
+  secret-protected endpoint every few minutes to build shows that are due.
+- Reason: Vercel Hobby functions run up to 300 seconds; its own cron runs
+  only once a day. Cloudflare Workers were not chosen because they are
+  believed not to run a native ffmpeg binary (not checked in their docs).
+- Not yet verified: ffmpeg inside a Vercel function. Tested in phase 0.
+- Domain: the app will move to `tayori.venki.tech` at the end.
+
+## D10. Audio is converted at upload (26 Dec 2026)
+
+- Options: store raw browser recordings and seek inside them from the
+  manifest; convert each upload with ffmpeg and cut the clip to its own file.
+- Choice: convert at upload to one format, and write the chosen clip as its
+  own file. The manifest points at whole files.
+- Reason: browsers record different formats (WebM in Chrome, MP4 in Safari)
+  and seeking inside them is unreliable across phones.
+- Changes PROJECT.md: clip segments no longer need `start` and `end` to play.
+
+## D11. One build function, two callers, no jobs table (26 Dec 2026)
+
+- Choice: one idempotent "build show" function keyed by group and show date.
+  The schedule calls it, and so does an owner-only "close today's show now"
+  button with a cap. The generic `jobs` table in PROJECT.md is dropped;
+  step state lives on `episodes` and `notes`.
+- Reason: a demo cannot wait for 06:00, and a queue nobody else uses is
+  unneeded machinery.
+
+## D12. Build order (26 Dec 2026)
+
+- Choice: Mayura clip translation and the ten-language check move into
+  phases 2 and 3. Weekly special, MP3 sharing and Slack are first to drop if
+  time runs out.
+- Reason: languages and five products are where the points are.
+
+## D13. Sarvam account (26 Dec 2026)
+
+- Pay as you go, 1,099 credits on the dashboard. Treated as about ₹1,099
+  until the first live call shows how a rupee of usage moves the balance.
+- Still to do by the developer: set a data retention period (the default
+  keeps data indefinitely).
