@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pickSpan } from "@/lib/pipeline/clip";
 import { addDays, isDue, localNow, openShowDate, scheduledShowDate } from "@/lib/pipeline/dates";
+import { clipText } from "@/lib/pipeline/clip-text";
 import { dueShows } from "@/lib/pipeline/due";
 import { validateScript } from "@/lib/pipeline/script";
 import type { Word } from "@/lib/sarvam";
@@ -178,5 +179,19 @@ describe("dueShows", () => {
     const due = dueShows({ groups, shows, episodes: [] }, now);
     expect(due).toHaveLength(3);
     expect(due[0]).toEqual({ groupId: "b", showDate: "2026-12-26" });
+  });
+});
+
+describe("clipText", () => {
+  it("returns only the words heard in the clip", () => {
+    expect(clipText("whole transcript", words, 7, 9.4, 1000)).toBe("w10 w11 w12 w13");
+  });
+  it("falls back to the transcript without timestamps or a span", () => {
+    const untimed = words.map((w) => ({ ...w, start: null, end: null }));
+    expect(clipText("whole transcript", untimed, 7, 9.4, 1000)).toBe("whole transcript");
+    expect(clipText("whole transcript", null, null, null, 1000)).toBe("whole transcript");
+  });
+  it("cuts at a word boundary when too long", () => {
+    expect(clipText("one two three four", null, null, null, 10)).toBe("one two");
   });
 });

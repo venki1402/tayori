@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CapReachedError, SarvamError, chat, speak } from "@/lib/sarvam";
+import { CapReachedError, SarvamError, chat, speak, translate } from "@/lib/sarvam";
 import { setSpeechStore, speechHash } from "@/lib/sarvam/tts";
 import { setUsageStore } from "@/lib/sarvam/usage";
 import type { UsageRow } from "@/lib/sarvam/types";
@@ -167,5 +167,35 @@ describe("chat", () => {
     vi.stubGlobal("fetch", fetchMock);
     expect(await chat(opts, ctx)).toEqual({ mocked: true });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("translate", () => {
+  it("sends the documented request and logs the characters", async () => {
+    const fetchMock = vi.fn(async () => reply(200, { translated_text: "Hello" }));
+    vi.stubGlobal("fetch", fetchMock);
+    const rows = fakeUsage();
+    expect(await translate({ text: "నమస్కారం", from: "te-IN", to: "en-IN" }, ctx)).toBe("Hello");
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.sarvam.ai/translate");
+    expect(JSON.parse(init.body as string)).toEqual({
+      input: "నమస్కారం",
+      source_language_code: "te-IN",
+      target_language_code: "en-IN",
+      model: "mayura:v1",
+      mode: "modern-colloquial",
+    });
+    expect(rows).toEqual([
+      { api: "translate", model: "mayura:v1", units: 8, unit: "character", cost_inr: 0.016, ref: "test:1" },
+    ]);
+  });
+  it("does not call out when both languages are the same", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await translate({ text: "hi", from: "en-IN", to: "en-IN" }, ctx)).toBe("hi");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("refuses text over the 1,000 character limit", async () => {
+    await expect(translate({ text: "x".repeat(1001), from: "te-IN", to: "en-IN" }, ctx)).rejects.toBeInstanceOf(SarvamError);
   });
 });

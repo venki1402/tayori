@@ -20,7 +20,10 @@ export async function transcribe(
   opts: TranscribeOptions,
   ctx: Ctx,
 ): Promise<Transcript> {
-  if (isMock()) return MOCK_TRANSCRIPT;
+  if (isMock()) {
+    // Saaras reports the language it heard; the mock reports the one asked for.
+    return opts.language === "unknown" ? MOCK_TRANSCRIPT : { ...MOCK_TRANSCRIPT, language: opts.language };
+  }
 
   const cost = sttCostInr(opts.durationSec);
   await assertUnderCap(cost);

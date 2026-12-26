@@ -96,6 +96,18 @@ try {
   check("clip link plays", media.status === 200 && media.headers.get("content-type") === "audio/mpeg");
   check("only the owner is offered a rebuild", te.rebuildsLeft === 3 && en.rebuildsLeft === 0);
 
+  // Clip text: Ben listens in English, Asha's note is in Telugu.
+  const ashaClip = en.segments.find((s) => s.type === "clip" && s.speaker === "Asha");
+  const benClip = en.segments.find((s) => s.type === "clip" && s.speaker === "Ben");
+  const t1 = await ben(`/api/groups/${groupId}/notes/${ashaClip.noteId}/text`);
+  check("a clip in another language is translated", t1.body.translated === true && t1.body.text.startsWith("[en-IN]"), JSON.stringify(t1.body).slice(0, 80));
+  const t2 = await ben(`/api/groups/${groupId}/notes/${ashaClip.noteId}/text`);
+  check("the second read comes from the table", t2.body.text === t1.body.text);
+  const stored = await admin.from("note_translations").select("language").eq("note_id", ashaClip.noteId);
+  check("one translation row is stored", stored.data?.length === 1 && stored.data[0].language === "en-IN");
+  check("a clip in my own language is not translated", (await ben(`/api/groups/${groupId}/notes/${benClip.noteId}/text`)).body.translated === false);
+  check("outsider cannot read clip text", (await outsider(`/api/groups/${groupId}/notes/${ashaClip.noteId}/text`)).status === 404);
+
   const n3 = await ben(`/api/groups/${groupId}/notes`, note());
   check("a late note goes to the next show", n3.status === 200 && n3.body.showDate > firstShow, `${firstShow} -> ${n3.body.showDate}`);
   const after = (await asha(`/api/groups/${groupId}`)).body;

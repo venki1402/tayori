@@ -17,11 +17,11 @@ const password = crypto.randomUUID();
 const SHOW_DATE = "2026-01-01";
 const TABLES = [
   "profiles", "groups", "group_secrets", "memberships", "notes",
-  "daily_prompts", "episodes", "episode_variants", "listens",
+  "daily_prompts", "episodes", "episode_variants", "listens", "note_translations",
   "tts_cache", "usage_log",
 ] as const;
 
-type Side = { userId: string; groupId: string; episodeId: string; client: SupabaseClient };
+type Side = { userId: string; groupId: string; episodeId: string; noteId: string; client: SupabaseClient };
 const side = {} as { a: Side; b: Side };
 let usageId: number;
 const createdUsers: string[] = [];
@@ -52,9 +52,13 @@ async function makeSide(label: string): Promise<Side> {
   createdGroups.push(groupId);
   await must(admin.from("group_secrets").insert({ group_id: groupId, slack_webhook_url: "https://example.com/hook" }));
   await must(admin.from("memberships").insert({ group_id: groupId, user_id: userId, role: "owner" }));
-  await must(admin.from("notes").insert({
-    group_id: groupId, user_id: userId, show_date: SHOW_DATE, audio_path: `test/${run}-${label}.mp3`,
-  }));
+  const note = await must(
+    admin.from("notes").insert({
+      group_id: groupId, user_id: userId, show_date: SHOW_DATE, audio_path: `test/${run}-${label}.mp3`,
+    }).select("id").single(),
+  );
+  const noteId = note.id as string;
+  await must(admin.from("note_translations").insert({ note_id: noteId, language: "en-IN", text: "hello" }));
   await must(admin.from("daily_prompts").insert({ group_id: groupId, show_date: SHOW_DATE, question: "?" }));
   const episode = await must(
     admin.from("episodes").insert({ group_id: groupId, show_date: SHOW_DATE }).select("id").single(),
@@ -66,7 +70,7 @@ async function makeSide(label: string): Promise<Side> {
   const client = createClient(url, publishable, { auth: { persistSession: false } });
   const signedIn = await client.auth.signInWithPassword({ email, password });
   if (signedIn.error) throw new Error(signedIn.error.message);
-  return { userId, groupId, episodeId, client };
+  return { userId, groupId, episodeId, noteId, client };
 }
 
 beforeAll(async () => {
@@ -102,6 +106,8 @@ describe("a member reads only their own groups", () => {
       const rows = await must(client.from(table).select("group_id"));
       expect(rows.map((r) => r.group_id), table).toEqual([groupId]);
     }
+    const translations = await must(client.from("note_translations").select("note_id"));
+    expect(translations.map((t) => t.note_id)).toEqual([side.a.noteId]);
     for (const table of ["episode_variants", "listens"] as const) {
       const rows = await must(client.from(table).select("episode_id"));
       expect(rows.map((r) => r.episode_id), table).toEqual([episodeId]);

@@ -30,3 +30,10 @@ export function chatCostInr(promptTokens: number, completionTokens: number): num
 export function ttsCostInr(characters: number): number {
   return (characters / 1000) * TTS_INR_PER_1000_CHARS;
 }
+
+const TRANSLATE_INR_PER_1000_CHARS = 2;
+
+/** Mayura is billed per character of input text. */
+export function translateCostInr(characters: number): number {
+  return (characters / 1000) * TRANSLATE_INR_PER_1000_CHARS;
+}

@@ -31,6 +31,18 @@ export function PlayScreen() {
   const [current, setCurrent] = useState(-1);
   const [playing, setPlaying] = useState(false);
   const audio = useRef<HTMLAudioElement | null>(null);
+  // What was said in each clip, in my language, once I have asked for it.
+  const [texts, setTexts] = useState<Record<string, string>>({});
+
+  async function read(noteId: string) {
+    setTexts((t) => ({ ...t, [noteId]: "…" }));
+    try {
+      const reply = await api<{ text: string }>(`/api/groups/${id}/notes/${noteId}/text`);
+      setTexts((t) => ({ ...t, [noteId]: reply.text }));
+    } catch (err) {
+      setTexts((t) => ({ ...t, [noteId]: err instanceof Error ? err.message : "Could not load." }));
+    }
+  }
 
   const load = useCallback(async () => {
     try {
@@ -46,7 +58,7 @@ export function PlayScreen() {
   }, [id]);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- loads once the browser session is available
+     
     void load();
   }, [load]);
 
@@ -139,6 +151,18 @@ export function PlayScreen() {
                     </span>
                   )}
                 </button>
+                {s.type === "clip" ? (
+                  texts[s.noteId] ? (
+                    <p className="border-t-2 border-border px-4 py-3">{texts[s.noteId]}</p>
+                  ) : (
+                    <button
+                      onClick={() => read(s.noteId)}
+                      className="min-h-12 w-full border-t-2 border-border px-4 py-3 text-left underline"
+                    >
+                      Read what {s.speaker} said
+                    </button>
+                  )
+                ) : null}
               </li>
             ))}
           </ol>
