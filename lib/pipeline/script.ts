@@ -57,6 +57,9 @@ export function validateScript(
       const note = (item.note ?? "").trim();
       if (!noteKeys.includes(note)) return { ok: false, reason: `unknown note ${note}` };
       if (aired.includes(note)) return { ok: false, reason: `note ${note} aired twice` };
+      if (segments.at(-1)?.type !== "host") {
+        return { ok: false, reason: "a clip must follow a host introduction" };
+      }
       aired.push(note);
       segments.push({ type: "clip", note });
     } else {

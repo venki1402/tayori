@@ -145,3 +145,21 @@ Entries marked OPEN are waiting on an answer and must not be built on.
   sent to Saaras, and later cut into clips.
 - Reason: word timestamps then refer to the same file the clips are cut
   from, whatever the phone recorded.
+
+## D18. Phase 1 choices (26 Dec 2026)
+
+- Language: Telugu only. Demo group "Demo family" with Venki (owner), Isha
+  and Pooja, picked from a list because sign-in does not exist yet.
+- A ready show can be rebuilt by force at most 3 times (4 builds per show).
+- Live budget for the phase: ₹15, inside the ₹50 daily cap.
+- The note pipeline runs inside the upload request. Rejected: running it in
+  the background, which needs job state and polling before phase 2 has them.
+- Sarvam 105B runs with `reasoning_effort: "none"` and an explicit
+  `max_tokens`. Checked live: accepted, answers in about a second.
+- The host script is validated before any speech is bought (every note once,
+  each clip introduced by the host, length limits), with one retry at most.
+  Seen live: one of three scripts failed validation, so the retry is needed.
+- Mock speech is stored under a different cache key from real speech, so a
+  mock run can never put a tone into a real show.
+- Host voice: OPEN. `kavitha_te_conversation` is the placeholder until the
+  developer picks from the audition.

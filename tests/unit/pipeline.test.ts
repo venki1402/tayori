@@ -53,12 +53,13 @@ describe("validateScript", () => {
   });
   it.each([
     ["a missing note", { segments: [host("a"), clip("n1"), host("b")] }],
-    ["a note aired twice", { segments: [host("a"), clip("n1"), clip("n1"), clip("n2"), host("b")] }],
-    ["an unknown note", { segments: [host("a"), clip("n1"), clip("n9"), host("b")] }],
-    ["an empty host line", { segments: [host(" "), clip("n1"), clip("n2"), host("b")] }],
-    ["no host opening", { segments: [clip("n1"), clip("n2"), host("b")] }],
-    ["no host closing", { segments: [host("a"), clip("n1"), clip("n2")] }],
-    ["too much host speech", { segments: [...Array.from({ length: 5 }, () => host("x".repeat(390))), clip("n1"), clip("n2"), host("b")] }],
+    ["a note aired twice", { segments: [host("a"), clip("n1"), host("a"), clip("n1"), host("a"), clip("n2"), host("b")] }],
+    ["an unknown note", { segments: [host("a"), clip("n1"), host("a"), clip("n9"), host("b")] }],
+    ["an empty host line", { segments: [host(" "), clip("n1"), host("a"), clip("n2"), host("b")] }],
+    ["a clip with no introduction", { segments: [host("a"), clip("n1"), clip("n2"), host("b")] }],
+    ["no host opening", { segments: [clip("n1"), host("a"), clip("n2"), host("b")] }],
+    ["no host closing", { segments: [host("a"), clip("n1"), host("a"), clip("n2")] }],
+    ["too much host speech", { segments: [...Array.from({ length: 5 }, () => host("x".repeat(390))), clip("n1"), host("a"), clip("n2"), host("b")] }],
     ["something that is not a script", { nope: true }],
   ])("rejects %s", (_name, raw) => {
     expect(validateScript(raw, ["n1", "n2"]).ok).toBe(false);

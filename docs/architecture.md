@@ -1,33 +1,69 @@
 # Architecture
 
-How the system works now. Updated at the end of phase 0 (26 Dec 2026).
+How the system works now. Updated during phase 1 (26 Dec 2026).
 
 ## What exists
 
-One page and two endpoints. A visitor records up to 28 seconds, sends it,
-and gets a transcript back.
+Two screens and five endpoints, for one seeded group in one language
+(Telugu). There is no sign-in; every endpoint except health needs the
+`DEMO_PASSCODE` header.
 
 ```
-Browser (app/page.tsx)
-  components/transcribe-check.tsx   language picker, calls the endpoint
-  components/recorder.tsx           MediaRecorder, tap to start and stop
-        |
-        |  POST /api/transcribe   (multipart: audio, language; passcode header)
-        v
-app/api/transcribe/route.ts
-  1. lib/guard.ts           passcode check                      -> 401
-  2. size and language checks                                   -> 400 / 413
-  3. lib/audio/ffmpeg.ts    convert to mono MP3, read duration  -> 400 if over 30 s
-  4. lib/supabase/admin.ts  upload to Storage bucket "audio" (private),
-                            make a 10-minute signed URL
-  5. lib/sarvam             transcribe()
-        mock:  return a fixture, send nothing
-        live:  cap check against usage_log -> POST api.sarvam.ai/speech-to-text
-               -> insert a usage_log row
-  6. JSON back: transcript, language, word counts, duration, signed URL
+/        components/home-screen.tsx   pick your name, record, see who has sent
+/play    components/play-screen.tsx   close today's show, then play it
 ```
 
-`GET /api/health` reports the ffmpeg version and whether mock mode is on.
+### When a note is sent: `POST /api/notes`
+
+```
+app/api/notes/route.ts      passcode, size, 10 notes per member per day
+lib/pipeline/note.ts        processNote()
+  1. check the sender is a member of the group
+  2. lib/audio/ffmpeg.ts    convert to mono MP3, refuse over 30 s
+  3. Storage                notes/<id>.mp3
+  4. notes row              status "uploaded"
+  5. lib/sarvam transcribe  Saaras, the member's speak-in language, word times
+  6. lib/sarvam chat        105B: English gist + first and last word of the clip
+  7. lib/pipeline/clip.ts   pickSpan() turns that into 4 to 9 seconds, with fallbacks
+  8. ffmpeg cuts the clip   Storage clips/<id>.mp3
+  9. notes row              transcript, words, gist, clip, status "transcribed"
+     any failure after 4    status "failed"
+```
+
+### When the show is closed: `POST /api/episodes/build`
+
+```
+lib/pipeline/episode.ts     buildEpisode(group, date, language, { force })
+  1. insert episodes row (unique on group + date). If it exists:
+       building and recent -> stop      ready and not forced -> return it
+       4 builds used -> stop            otherwise claim it by bumping build_count
+  2. no usable notes -> status "empty"
+  3. lib/sarvam chat        105B writes the host script as segments
+     lib/pipeline/script.ts validateScript(); one retry at most
+  4. lib/sarvam speak       Bulbul per host line; tts_cache checked first
+  5. episode_variants row   the manifest; episodes status "ready"
+     any failure            status "failed"
+```
+
+### When someone listens: `GET /api/episodes/today`
+
+Reads the manifest, swaps each storage path for a one-hour signed link, and
+returns the segments. The player uses one audio element and moves to the
+next segment when the current one ends.
+
+`GET /api/group` lists members and who has posted. `GET /api/health`
+reports the ffmpeg version and whether mock mode is on.
+
+### Idempotency
+
+| Step | Key | What stops a second payment |
+| --- | --- | --- |
+| Build | `episodes (group_id, show_date)` unique | A ready show is returned, not rebuilt |
+| Rebuild | `build_count` compare-and-set | Only one caller claims; 4 per show |
+| Host speech | `tts_cache.content_hash` | Same model, language, voice, text |
+
+A note is not idempotent yet: sending the same recording twice makes two
+notes. The cap of 10 per member per day bounds it.
 
 ## The Sarvam wrapper (`lib/sarvam/`)
 
@@ -35,16 +71,19 @@ The only code that talks to Sarvam.
 
 | File | Job |
 | --- | --- |
-| `index.ts` | Public surface. Today: `transcribe`, `isMock`, the error classes |
+| `index.ts` | Public surface: `transcribe`, `chat`, `speak`, `isMock`, the error classes |
 | `mode.ts` | Mock unless `SARVAM_MOCK=0` |
 | `http.ts` | The single `fetch` to `api.sarvam.ai`. Adds the key, retries a 429 at most twice, never retries a 402 |
 | `usage.ts` | Daily cap check before a call, `usage_log` row after it. The day resets at midnight in India |
 | `pricing.ts` | Model IDs and prices |
 | `stt.ts` | Saaras request and response mapping |
+| `chat.ts` | Sarvam 105B with a JSON schema answer, reasoning off, `max_tokens` always set |
+| `tts.ts` | Bulbul, with the speech cache in front of it |
 | `mock.ts` | Fixtures |
 
-`chat` (105B), `decide` (Prism), `speak` (Bulbul) and `translate` (Mayura)
-are not written yet. Each is added in the phase that first needs it.
+`decide` (Prism) and `translate` (Mayura) are not written yet. Each is
+added in the phase that first needs it. In mock mode `chat` returns a
+fixture supplied by the caller and `speak` stores a short tone.
 
 ## Database
 
@@ -61,7 +100,12 @@ Schema lives in `supabase/migrations/`. Tables: `profiles`, `groups`,
 - All writes go through server routes using the secret key.
 - `tests/rls/rls.test.ts` proves the above with two users in two groups.
 
-In phase 0 only `usage_log` and the `audio` bucket are used.
+Not used yet: `daily_prompts`, `listens`, `group_secrets`.
+
+Local runs use the same Supabase project as production (there is no local
+database). `node scripts/reset-today.mjs` removes today's demo notes and
+show after a local mock run; `node scripts/seed-demo.mjs` creates the demo
+group.
 
 ## Where each secret lives
 
@@ -79,5 +123,5 @@ In phase 0 only `usage_log` and the `audio` bucket are used.
 
 ## Not built yet
 
-Sign-in, groups, the note pipeline after transcription, episodes, the
-scheduler, the player.
+Sign-in, real groups and invites, more than one language, Prism scoring,
+the scheduler, clip translation.

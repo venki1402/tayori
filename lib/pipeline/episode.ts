@@ -36,11 +36,13 @@ Write the whole show in ${language}, in ${language} script, the way a friendly r
 
 Return JSON: a list of segments in the order they air.
 - A host segment has type "host", your spoken line in "text", and "note" empty.
-- A clip segment has type "clip", the note key in "note" (for example n1), and "text" empty.
+- A clip segment has type "clip", only the note key in "note" (for example n1, never the words of the note), and "text" empty.
 
 Rules:
-- Open with a host greeting and close with a host sign-off.
-- Play every note exactly once. Before each clip, say who is speaking and tease what it is about without repeating it word for word.
+- The order is always: greeting, then for each note [your introduction, the clip, your short reaction], then the sign-off.
+- Your introduction comes BEFORE the clip: say who is speaking and tease the topic, without giving away what they say.
+- Your reaction comes AFTER the clip: one short, warm sentence about what was just heard. It can lead into the next introduction in the same line.
+- Play every note exactly once.
 - Each host line is one to three short sentences. The whole show has at most 900 characters of host speech.
 - Only say things that are in the notes. Do not invent news.`;
 }

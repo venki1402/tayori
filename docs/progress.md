@@ -1,6 +1,6 @@
 # Progress
 
-Updated 26 Dec 2026, phase 0 done.
+Updated 26 Dec 2026, phase 1 built; waiting on the live phone test.
 
 ## Done
 
@@ -22,7 +22,7 @@ Updated 26 Dec 2026, phase 0 done.
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0. Foundations | Next.js app, Supabase project, palette, Sarvam wrapper with mock mode and usage log, one live transcription | Done. Deployed at tayori.venki.tech; one live transcription made |
-| 1. Thin slice | One hard-coded group, one language, record to episode | Not started |
+| 1. Thin slice | One hard-coded group, one language, record to episode | Built. Verified end to end in mock mode; chat and speech verified live with text. Not yet verified: a real recording through to a played episode |
 | 2. Groups and languages | Sign-in, invites, per-language variants, cut-off schedule | Not started |
 | 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Not started |
 | 4. Engagement | Give-to-get, call-ins, streak, who we missed, clip transcripts, weekly special | Not started |
@@ -31,15 +31,13 @@ Updated 26 Dec 2026, phase 0 done.
 
 ## Next
 
-1. Phase 1 plan (thin slice: record to episode, one hard-coded group, one
-   language).
-2. Developer changes `DEMO_PASSCODE` on Vercel; the current value has
-   appeared in screenshots and the site is live.
-3. Developer compares the Sarvam dashboard balance with 1,099 to learn what
-   one credit is worth.
-4. API data retention: unresolved. The dashboard's Data policy page showed
-   only Content Agents and Voice Agents, no Model APIs row. Recheck now that
-   an API call has been made; otherwise ask Sarvam support before phase 2.
+1. Developer listens to the three voice samples and picks the host voice.
+2. Developer records two or three notes on the deployed site, closes the
+   show and plays it on both phones (about ₹3.30).
+3. Close the show a second time and confirm nothing is charged.
+4. Phase 2 plan.
+5. Still open: API data retention on the Sarvam dashboard (try Organisation
+   -> Policy).
 
 ## Known problems and things not verified
 
@@ -70,7 +68,17 @@ Updated 26 Dec 2026, phase 0 done.
 - pnpm is not installed on this machine; corepack is.
 - Supabase CLI 3.8.0 is installed and logged in. A project named `tayori`
   exists in Mumbai (ap-south-1); it is not linked to the repo yet.
-- Spend so far: ₹0.23 (one live call).
+- Phase 1, verified by running: 34 unit tests, 6 row-level security tests,
+  lint, typecheck, build; the whole flow with curl in mock mode (two notes,
+  build, second build reused, signed links play); live with text only: one
+  gist, three scripts, three voices.
+- Phase 1, not verified: the screens in a browser, playback moving from one
+  segment to the next on an iPhone, a real Telugu note through gist and
+  clip, how long a full live build takes.
+- Local mock runs write to the production database; clean up with
+  `node scripts/reset-today.mjs`.
+- Spend so far: about ₹0.70 (one transcription, four chat calls, three
+  voice samples).
 
 ## Corrections to CLAUDE.md facts
 
