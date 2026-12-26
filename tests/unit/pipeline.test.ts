@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { pickSpan } from "@/lib/pipeline/clip";
 import { addDays, isDue, localNow, openShowDate, scheduledShowDate } from "@/lib/pipeline/dates";
+import { dueShows } from "@/lib/pipeline/due";
 import { validateScript } from "@/lib/pipeline/script";
 import type { Word } from "@/lib/sarvam";
 
@@ -135,5 +136,47 @@ describe("show dates", () => {
   });
   it("adds days across a year end", () => {
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
+  });
+});
+
+describe("dueShows", () => {
+  const g1 = { id: "g1", cutoff_time: "06:00:00", time_zone: "Asia/Kolkata" };
+  const g2 = { id: "g2", cutoff_time: "21:00:00", time_zone: "Asia/Kolkata" };
+  // 06:05 IST on 27 Dec.
+  const now = new Date("2026-12-27T00:35:00Z");
+  const show = (group_id: string, show_date: string) => ({ group_id, show_date });
+  const episode = (group_id: string, show_date: string, status: string, build_count = 1) => ({
+    group_id, show_date, status, build_count,
+  });
+
+  it("builds a show whose cut-off has just passed", () => {
+    expect(dueShows({ groups: [g1], shows: [show("g1", "2026-12-27")], episodes: [] }, now)).toEqual([
+      { groupId: "g1", showDate: "2026-12-27" },
+    ]);
+  });
+  it("leaves a show whose cut-off is still ahead", () => {
+    expect(dueShows({ groups: [g2], shows: [show("g2", "2026-12-27")], episodes: [] }, now)).toEqual([]);
+    expect(dueShows({ groups: [g1], shows: [show("g1", "2026-12-28")], episodes: [] }, now)).toEqual([]);
+  });
+  it("does not rebuild a show that exists", () => {
+    for (const status of ["ready", "building", "empty"]) {
+      expect(
+        dueShows({ groups: [g1], shows: [show("g1", "2026-12-27")], episodes: [episode("g1", "2026-12-27", status)] }, now),
+      ).toEqual([]);
+    }
+  });
+  it("retries a failed show once, then stops", () => {
+    const input = (count: number) => ({
+      groups: [g1], shows: [show("g1", "2026-12-27")], episodes: [episode("g1", "2026-12-27", "failed", count)],
+    });
+    expect(dueShows(input(1), now)).toHaveLength(1);
+    expect(dueShows(input(2), now)).toEqual([]);
+  });
+  it("catches up on a missed day, oldest first, and caps the run", () => {
+    const groups = ["a", "b", "c", "d"].map((id) => ({ ...g1, id }));
+    const shows = [show("a", "2026-12-27"), show("b", "2026-12-26"), show("c", "2026-12-27"), show("d", "2026-12-27")];
+    const due = dueShows({ groups, shows, episodes: [] }, now);
+    expect(due).toHaveLength(3);
+    expect(due[0]).toEqual({ groupId: "b", showDate: "2026-12-26" });
   });
 });

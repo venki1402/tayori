@@ -102,6 +102,23 @@ try {
   check("next show is open with one note", after.openShow.date === n3.body.showDate && after.openShow.noteCount === 1 && after.latestShowDate === firstShow);
   const rebuilt = await asha(`/api/groups/${groupId}/build`, json({ date: firstShow }));
   check("owner can remake the first show", rebuilt.body.status === "ready" && rebuilt.body.reused === false);
+
+  // The schedule: move the late note to a show whose cut-off has passed,
+  // call the cron endpoint the way pg_cron does, and wait for the show.
+  const past = new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);
+  await admin.from("notes").update({ show_date: past }).eq("group_id", groupId).eq("show_date", n3.body.showDate);
+  const cron = (secret) => fetch(`${base}/api/cron/build-due`, { method: "POST", headers: { authorization: `Bearer ${secret}` } });
+  check("cron endpoint refuses a wrong secret", (await cron("wrong")).status === 401);
+  const kicked = await (await cron(process.env.CRON_SECRET)).json();
+  check("cron finds the due show", kicked.due >= 1, JSON.stringify(kicked));
+  let status = "";
+  for (let i = 0; i < 30 && status !== "ready"; i++) {
+    await new Promise((r) => setTimeout(r, 1000));
+    status = (await admin.from("episodes").select("status").eq("group_id", groupId).eq("show_date", past).maybeSingle()).data?.status ?? "";
+  }
+  check("the scheduled show gets built", status === "ready", status);
+  const again = await (await cron(process.env.CRON_SECRET)).json();
+  check("a second run finds nothing to do for it", !JSON.stringify(again).includes("error") && again.due === kicked.due - 1, JSON.stringify(again));
 } catch (err) {
   failed++;
   console.log("FAIL threw:", err?.message);
