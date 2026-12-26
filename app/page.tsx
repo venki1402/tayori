@@ -1,4 +1,4 @@
-import { AudioCheck } from "@/components/audio-check";
+import { TranscribeCheck } from "@/components/transcribe-check";
 
 export default function Home() {
   return (
@@ -6,11 +6,10 @@ export default function Home() {
       <header>
         <h1 className="text-4xl">Tayori</h1>
         <p className="mt-2">
-          Record up to 28 seconds. This page checks that your phone can record
-          and play a clip.
+          Record up to 28 seconds and get it back as text.
         </p>
       </header>
-      <AudioCheck />
+      <TranscribeCheck />
     </main>
   );
 }
