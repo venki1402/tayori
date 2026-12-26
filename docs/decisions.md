@@ -250,3 +250,34 @@ Entries marked OPEN are waiting on an answer and must not be built on.
   Indian-language text.
 - The phase 1 demo group, its notes and its three placeholder accounts were
   deleted.
+
+## D24. Phase 3 choices (27 Dec 2026)
+
+- Prism judges every note in one request, three questions: fine to play
+  (yes/no), kind (choice of news, daily, plan, feeling, fun), newsworthiness
+  (5 levels, stored as 0 to 100). It sees the English gist and the original
+  words, because a summary can smooth over what makes a note unsafe.
+- Unsafe means abuse or slurs, threats, sexual content, or secrets read
+  aloud. Bad news, disagreement and mild swearing are fine.
+- A note is withheld when Prism's probability that it is fine is below 0.5.
+  The plan said "only on a confident not-safe" and a first threshold of
+  0.15 was written; on ten live samples a note reading out an OTP and card
+  number scored 0.36 and would have aired, while every ordinary note scored
+  0.79 or more. 0.5 sits in that gap. Changed by Claude; flagged to the
+  developer for confirmation.
+- A withheld note stays out of the show. Only its sender is told. A
+  row-level security policy hides it from group-mates, and a test proves it.
+- If Prism fails, the note airs with a middle score. A note is never lost
+  to a failed judgement.
+- Notes air best first; the first is the headline. At most 8 clips, at
+  least one from everyone who posted.
+- Host personas by group type (family, friends, team) change the script
+  prompt. Friends groups also get a second voice in Telugu (Charan), English
+  (Deven) and Hindi (Rahul, unheard). The owner can change the type.
+- Question of the day: a hand-written list per group type, picked by group
+  and date, fixed in `daily_prompts`, translated once per language by Mayura
+  in formal mode and shared across groups. Rejected: generating it from
+  yesterday's notes, which nobody would review before a family saw it.
+- The script validator no longer rejects a colon or the word "clip"; those
+  are ordinary speech. It still rejects note keys, JSON punctuation and the
+  internal label.

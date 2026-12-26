@@ -1,6 +1,6 @@
 # Architecture
 
-How the system works now. Updated at the end of phase 2 (26 Dec 2026).
+How the system works now. Updated at the end of phase 3 (27 Dec 2026).
 
 ## The shape
 
@@ -47,7 +47,8 @@ user.
 | `POST /api/profile` | signed in | My name and two languages |
 | `POST /api/groups` | signed in + creation code | Create a group |
 | `POST /api/groups/join` | signed in + invite code | Join |
-| `GET /api/groups/<id>` | member | Members, who has sent, show status |
+| `GET /api/groups/<id>` | member | Members, who has sent, show status, question of the day |
+| `PATCH /api/groups/<id>` | owner | Change the group type |
 | `POST /api/groups/<id>/notes` | member | Send a note |
 | `POST /api/groups/<id>/build` | owner | Close the open show now, or remake one |
 | `GET /api/groups/<id>/show` | member | Latest show in my listening language |
@@ -66,9 +67,12 @@ lib/pipeline/note.ts  processNote()
   3. notes row              status "uploaded"
   4. lib/sarvam transcribe  Saaras, the member's speak-in language, word times
   5. lib/sarvam chat        105B: English gist + first and last word of the clip
-  6. lib/pipeline/clip.ts   pickSpan(): 4 to 12 seconds, ending on a sentence
-  7. ffmpeg cuts the clip   with a fade; refused if it measures as silent
-  8. notes row              transcript, words, gist, clip, status "transcribed"
+  6. lib/pipeline/judge.ts  Prism, one request: fine to play? what kind?
+                            how newsworthy? A failure here does not fail the note
+  7. lib/pipeline/clip.ts   pickSpan(): 4 to 12 seconds, ending on a sentence
+  8. ffmpeg cuts the clip   with a fade; refused if it measures as silent
+  9. notes row              transcript, words, gist, safe_to_air, category,
+                            score, clip, status "transcribed"
      any failure after 3    status "failed"
 ```
 
@@ -80,8 +84,11 @@ Called by the owner's button and by the schedule. Same function.
 1. insert episodes row (unique on group + show date). If it exists:
      building and recent -> stop      ready and not forced -> return it
      4 builds used -> stop            otherwise claim it by bumping build_count
-2. no usable notes -> status "empty"
-3. languages = members' listening languages, most common first, at most 3
+2. notes that may air (Prism did not withhold them), best score first,
+   at most 8, at least one per member: lib/pipeline/select.ts.
+   None -> status "empty". The first is the headline.
+3. persona and voice from the group type: lib/pipeline/persona.ts
+   languages = members' listening languages, most common first, at most 3
    for each language:
      lib/sarvam chat        105B (conversations) writes a greeting, an intro
                             and a line-after per note, and a sign-off. A note
@@ -117,7 +124,7 @@ The only code that talks to Sarvam.
 
 | File | Job |
 | --- | --- |
-| `index.ts` | Public surface: `transcribe`, `chat`, `speak`, `translate`, `isMock`, errors |
+| `index.ts` | Public surface: `transcribe`, `chat`, `decide`, `speak`, `translate`, `isMock`, errors |
 | `mode.ts` | Mock unless `SARVAM_MOCK=0` |
 | `http.ts` | The single `fetch`. Adds the key, retries a 429 at most twice, never a 402 |
 | `usage.ts` | Daily cap check before a call, `usage_log` row after it |
@@ -126,9 +133,10 @@ The only code that talks to Sarvam.
 | `chat.ts` | Sarvam 105B, JSON schema answer, reasoning off, `max_tokens` always set |
 | `tts.ts` | Bulbul, with the speech cache in front |
 | `translate.ts` | Mayura |
+| `prism.ts` | Sarvam Prism: yes/no, pick-one and scale questions with probabilities |
 | `mock.ts` | Fixtures |
 
-`decide` (Prism) is not written yet; it arrives in phase 3.
+All five Sarvam products are now in the pipeline.
 
 ## Idempotency
 
@@ -139,6 +147,7 @@ The only code that talks to Sarvam.
 | Scheduled build | same row | A second cron run finds the episode and skips it |
 | Host speech | `tts_cache.content_hash` | Same model, language, voice, text |
 | Clip text | `note_translations (note_id, language)` | Read before translating |
+| Question | `daily_prompts`, `prompt_translations (question, language)` | Fixed once per show; translated once per language for all groups |
 
 A note is not idempotent: sending the same recording twice makes two notes.
 The cap of 10 per member per show bounds it.
@@ -147,19 +156,20 @@ The cap of 10 per member per show bounds it.
 
 Schema lives in `supabase/migrations/`. Tables: `profiles`, `groups`,
 `group_secrets`, `memberships`, `notes`, `note_translations`,
-`daily_prompts`, `episodes`, `episode_variants`, `listens`, `tts_cache`,
+`daily_prompts`, `prompt_translations`, `episodes`, `episode_variants`, `listens`, `tts_cache`,
 `usage_log`.
 
 - Row-level security is on for every table.
 - Signed-in members can only select, and only rows of groups they belong
   to. The check is `private.is_member(group_id)`.
-- `group_secrets`, `tts_cache` and `usage_log` have no policy, so only the
-  server can touch them.
+- `group_secrets`, `tts_cache`, `usage_log` and `prompt_translations` have
+  no policy, so only the server can touch them.
+- A note Prism withheld is readable only by its sender.
 - Visitors who are not signed in can read nothing.
 - All writes go through server routes using the secret key.
 - `tests/rls/rls.test.ts` proves the above with two users in two groups.
 
-Not used yet: `daily_prompts`, `listens`, `group_secrets`.
+Not used yet: `listens`, `group_secrets`.
 
 There is no local database. Local runs and `scripts/e2e-mock.mjs` use the
 real project; the script deletes what it creates.
@@ -182,5 +192,5 @@ The app's public address is also in Vault, as `app_url`.
 
 ## Not built yet
 
-Prism scoring and safe-to-air, group-type personas, question of the day,
-give-to-get, streaks, Slack, MP3 export.
+Give-to-get, call-ins, streaks, who we missed, weekly special, Slack, MP3
+export.

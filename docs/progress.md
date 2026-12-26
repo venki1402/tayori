@@ -1,6 +1,6 @@
 # Progress
 
-Updated 26 Dec 2026, phase 2 done.
+Updated 27 Dec 2026, phase 3 built; waiting on a live two-group test.
 
 ## Done
 
@@ -24,19 +24,21 @@ Updated 26 Dec 2026, phase 2 done.
 | 0. Foundations | Next.js app, Supabase project, palette, Sarvam wrapper with mock mode and usage log, one live transcription | Done. Deployed at tayori.venki.tech; one live transcription made |
 | 1. Thin slice | One hard-coded group, one language, record to episode | Done. Recorded on two phones and played, in Telugu and English |
 | 2. Groups and languages | Sign-in, invites, per-language variants, cut-off schedule, clip translation | Done. Two phones in Telugu and English heard the same show in their own language; a show built itself on schedule |
-| 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Not started |
+| 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Built and deployed. Verified end to end in mock mode; Prism, personas and question translation verified live with text. Not yet heard in a real show |
 | 4. Engagement | Give-to-get, call-ins, streak, who we missed, clip transcripts, weekly special | Not started |
 | 5. Teams and polish | Team preset, Slack summary, MP3, interface languages, error states | Not started |
 | 6. Ship | Demo groups, README, video, submission | Not started |
 
 ## Next
 
-1. Phase 3 plan (Prism scoring, safe-to-air, headline, group personas,
-   question of the day).
-2. Developer taps "Read what X said" in the player. Clip translation has
-   not been exercised live from the app: no row exists yet.
-3. Developer listens to the nine new host voices.
-4. Still open: API data retention on the Sarvam dashboard.
+1. Developer confirms the 0.5 safety threshold (D24).
+2. Live test: record notes in a family group and close the show; change
+   the group to friends, record, close again; compare how they sound.
+3. A show with a third listening language (ten-language check).
+4. Developer taps "Read what X said" in the player; still never exercised
+   live from the app.
+5. Phase 4 plan.
+6. Still open: API data retention on the Sarvam dashboard.
 
 ## Known problems and things not verified
 
@@ -102,8 +104,15 @@ Updated 26 Dec 2026, phase 2 done.
   second phone, a two-language show closed by the owner (20 s to build),
   and a show built by the scheduler at its 22:45 cut-off (started 3 s after
   the minute, ready 22 s later).
-- Spend so far: ₹15.14 (speech ₹10.76, transcription ₹2.18, translation
-  ₹1.28, 105B ₹0.97).
+- Phase 3, verified by running: 75 unit tests, 7 row-level security tests
+  (a withheld note is hidden from group-mates), lint, typecheck, build, and
+  the end-to-end script (51 checks). Live with text only: Prism on 10
+  sample notes, scripts in the three personas (4 of 4 valid first time),
+  question translation in two modes, one Hindi friends voice line.
+- Phase 3, not verified: Prism on a real recorded note; a real show ordered
+  by score; how the personas sound when spoken; the home screen showing the
+  question; a real note being withheld.
+- Spend so far: ₹15.53.
 
 ## Corrections to CLAUDE.md facts
 
