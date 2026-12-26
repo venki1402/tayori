@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-explicit-any -- a test script reading loosely shaped JSON from the site; typing every reply would bury the checks */
 // LIVE end-to-end test against a deployed Tayori. THIS SPENDS CREDITS
 // (about ₹10). It makes spoken notes with Bulbul in three languages, sends
 // them through the real site as three anonymous members, closes a family
