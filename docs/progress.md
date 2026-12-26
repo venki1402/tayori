@@ -1,6 +1,6 @@
 # Progress
 
-Updated 26 Dec 2026, phase 0 built locally; deployment and the live call remain.
+Updated 26 Dec 2026, phase 0 done.
 
 ## Done
 
@@ -21,7 +21,7 @@ Updated 26 Dec 2026, phase 0 built locally; deployment and the live call remain.
 
 | Phase | Scope | Status |
 | --- | --- | --- |
-| 0. Foundations | Next.js app, Supabase project, palette, Sarvam wrapper with mock mode and usage log, one live transcription | Built and verified locally in mock mode. Not deployed; live call not made |
+| 0. Foundations | Next.js app, Supabase project, palette, Sarvam wrapper with mock mode and usage log, one live transcription | Done. Deployed at tayori.venki.tech; one live transcription made |
 | 1. Thin slice | One hard-coded group, one language, record to episode | Not started |
 | 2. Groups and languages | Sign-in, invites, per-language variants, cut-off schedule | Not started |
 | 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Not started |
@@ -31,11 +31,15 @@ Updated 26 Dec 2026, phase 0 built locally; deployment and the live call remain.
 
 ## Next
 
-1. Done: deployed to Vercel, phone test in mock mode.
-2. Developer sets the Sarvam retention period before the live call.
-3. Set `SARVAM_MOCK=0` on Vercel, redeploy, make the one live recording
-   (at most about ₹0.25). Check the `usage_log` row and the dashboard balance.
-4. Phase 1 plan.
+1. Phase 1 plan (thin slice: record to episode, one hard-coded group, one
+   language).
+2. Developer changes `DEMO_PASSCODE` on Vercel; the current value has
+   appeared in screenshots and the site is live.
+3. Developer compares the Sarvam dashboard balance with 1,099 to learn what
+   one credit is worth.
+4. API data retention: unresolved. The dashboard's Data policy page showed
+   only Content Agents and Voice Agents, no Model APIs row. Recheck now that
+   an API call has been made; otherwise ask Sarvam support before phase 2.
 
 ## Known problems and things not verified
 
@@ -52,8 +56,9 @@ Updated 26 Dec 2026, phase 0 built locally; deployment and the live call remain.
   back with the right duration (17.6 s and 12.0 s).
 - Not confirmed: that the converted MP3 actually played aloud on the
   iPhone. The screenshot shows the player before play was pressed.
-- Not verified: the live Saaras call. The request shape is unit-tested
-  against the documented fields only.
+- Verified live (26 Dec, 19:31 IST): a 27.9 s Telugu recording on the
+  deployed site came back from Saaras with 27 of 27 words timed, and wrote
+  one `usage_log` row (28 seconds, ₹0.2287).
 - The first migration was pushed empty by mistake, then the history was
   repaired and the real one applied. The project is in the right state.
 - `tests/rls` runs against the real project because Docker is not running.
@@ -65,7 +70,7 @@ Updated 26 Dec 2026, phase 0 built locally; deployment and the live call remain.
 - pnpm is not installed on this machine; corepack is.
 - Supabase CLI 3.8.0 is installed and logged in. A project named `tayori`
   exists in Mumbai (ap-south-1); it is not linked to the repo yet.
-- No live Sarvam call has been made. Spend so far: ₹0.
+- Spend so far: ₹0.23 (one live call).
 
 ## Corrections to CLAUDE.md facts
 
