@@ -31,14 +31,11 @@ Updated 26 Dec 2026, phase 0 built locally; deployment and the live call remain.
 
 ## Next
 
-1. Developer imports the repo into Vercel and sets the environment
-   variables (list in architecture.md), with `SARVAM_MOCK=1` first.
-2. Phone test on the deployed site in mock mode: iPhone and Android record,
-   send, and play the converted MP3. Costs nothing.
+1. Done: deployed to Vercel, phone test in mock mode.
+2. Developer sets the Sarvam retention period before the live call.
 3. Set `SARVAM_MOCK=0` on Vercel, redeploy, make the one live recording
    (at most about ₹0.25). Check the `usage_log` row and the dashboard balance.
-4. Developer sets a data retention period on the Sarvam dashboard.
-5. Phase 1 plan.
+4. Phase 1 plan.
 
 ## Known problems and things not verified
 
@@ -49,10 +46,12 @@ Updated 26 Dec 2026, phase 0 built locally; deployment and the live call remain.
 - Not verified: how a Bulbul persona built for one language sounds in
   another. Bengali and Gujarati have 3 personas each, Malayalam and Punjabi
   4.
-- Not verified: that ffmpeg runs inside a Vercel function. It works in a
-  local production build and the binary is in the route's file trace.
-- Not verified: the recorder in any real browser. It was only type-checked
-  and built; the endpoint was tested with curl.
+- Verified on the deployed site (tayori-flame.vercel.app, mock mode):
+  ffmpeg 7.0.2 runs in the Vercel function; Android Chrome and an iPhone
+  both record `audio/webm;codecs=opus`, upload, and get the converted MP3
+  back with the right duration (17.6 s and 12.0 s).
+- Not confirmed: that the converted MP3 actually played aloud on the
+  iPhone. The screenshot shows the player before play was pressed.
 - Not verified: the live Saaras call. The request shape is unit-tested
   against the documented fields only.
 - The first migration was pushed empty by mistake, then the history was
