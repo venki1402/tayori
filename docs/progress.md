@@ -31,9 +31,9 @@ Updated 26 Dec 2026, phase 1 built; waiting on the live phone test.
 
 ## Next
 
-1. Developer picks the script model for Telugu and the English host voice.
-2. Developer tests on the deployed site: a note in English, a rebuild, the
-   English show, and whether new clips end on a sentence.
+1. Developer rebuilds today's show (about ₹4, 1 rebuild left) or waits for
+   tomorrow's, and listens to both languages with the new script shape.
+2. Developer records a new note to hear whether clips now end on a sentence.
 3. Phase 2 plan.
 4. Still open: API data retention on the Sarvam dashboard (try Organisation
    -> Policy).
@@ -84,8 +84,10 @@ Updated 26 Dec 2026, phase 1 built; waiting on the live phone test.
   except that the new clip was silent (fixed, D20). A two-language build of
   5 notes took about 85 seconds, nearly all of it speech requests made one
   after another.
-- Spend so far: ₹7.16 across 50 calls (speech ₹5.57, transcription ₹1.31,
-  105B ₹0.28).
+- Not verified end to end: the new script shape, the recap rule and the
+  sentence-end clips inside a real build. Scripts were checked live as text
+  (6 of 6 valid); no speech was generated from them.
+- Spend so far: ₹7.73.
 
 ## Corrections to CLAUDE.md facts
 

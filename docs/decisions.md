@@ -193,3 +193,29 @@ Entries marked OPEN are waiting on an answer and must not be built on.
   they are audible; the note pipeline now fails a note whose clip measures
   below -60 dB instead of airing silence.
 - The stored clip was re-cut from the stored note. No Sarvam cost.
+
+## D21. Host recaps clips the listener cannot understand (26 Dec 2026)
+
+- Problem: an English listener hears Telugu clips they do not understand.
+- Options: the host recaps in the line after the clip; translated text on
+  screen (Mayura); dubbing the clip with Bulbul.
+- Choice: the host recaps, now. Translated text follows in phase 2. Dubbing
+  is rejected because it replaces the member's own voice.
+- How: each note carries an instruction for the line after it: recap in at
+  most 15 words if the note's language differs from the show's, otherwise
+  only react.
+
+## D22. The script is requested as named parts, not a list of segments (26 Dec 2026)
+
+- Before: 105B returned a free list of host and clip segments, with note
+  keys. Seen live: about one answer in four unusable, missing
+  introductions, an internal label written into a spoken line, and, in
+  Telugu, note keys written in Telugu script so nothing matched.
+- Now: it returns `greeting`, one `{intro, after}` per note in order, and
+  `signoff`. Code assembles the airing order and matches notes by position.
+  Lines containing instruction words, note keys or brackets are rejected.
+  Up to 3 attempts, about ₹0.03 each.
+- Result: 6 of 6 live scripts valid first time (3 Telugu, 3 English). A
+  small sample, not a guarantee.
+- Side effect: reaction and next introduction are one spoken line, so a
+  show of N notes makes N + 1 speech requests per language, not about 2N.

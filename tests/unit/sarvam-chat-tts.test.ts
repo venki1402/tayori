@@ -150,6 +150,17 @@ describe("chat", () => {
     expect(rows).toHaveLength(1);
   });
 
+  it("reads an answer wrapped in a code fence", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      reply(200, {
+        choices: [{ message: { content: '```json\n{"a":1}\n```' } }],
+        usage: { prompt_tokens: 10, completion_tokens: 10 },
+      }),
+    ));
+    fakeUsage();
+    expect(await chat<unknown>(opts, ctx)).toEqual({ a: 1 });
+  });
+
   it("returns the caller's fixture in mock mode", async () => {
     vi.stubEnv("SARVAM_MOCK", "1");
     const fetchMock = vi.fn();

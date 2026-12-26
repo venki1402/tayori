@@ -19,6 +19,8 @@ export type NoteRow = {
   id: string;
   transcript: string;
   gist_en: string;
+  /** Language the note was spoken in. */
+  language: Lang | null;
   clip_path: string;
   clip_start: number;
   clip_end: number;
@@ -27,34 +29,39 @@ export type NoteRow = {
 
 // Chosen by ear over sarvam-105b: its spoken style is more natural (D20).
 const SCRIPT_MODEL = "sarvam-105b-conversations" as const;
+const SCRIPT_ATTEMPTS = 3;
 const STALE_BUILD_MS = 5 * 60 * 1000;
 const LANGUAGE_NAMES: Partial<Record<Lang, string>> = { "te-IN": "Telugu", "en-IN": "Indian English" };
 
 function scriptSystem(language: string, groupName: string): string {
   return `You are the warm, lively host of a short daily radio show for one family, "${groupName}".
-Family members sent short voice notes. You introduce each note, then the note itself is played, then you react briefly and move on.
+Family members sent short voice notes. For each note you speak an introduction, then the note itself is played, then you speak a short line after it.
 
 The notes can be in any Indian language or English. Whatever language a note is in, you speak ${language}.
-Write the whole show in ${language}, in its own script, the way a friendly radio host speaks at home: simple, spoken, affectionate, a little playful. Write names in that script too. Do not mix in words from other languages unless the family used them. No emojis, no stage directions.
+Write everything in ${language}, in its own script, the way a friendly radio host speaks at home: simple, spoken, affectionate, a little playful. Write names in that script too. Do not mix in words from other languages unless the family used them. No emojis, no stage directions.
 
-Return JSON: a list of segments in the order they air.
-- A host segment has type "host", your spoken line in "text", and "note" empty.
-- A clip segment has type "clip", only the note key in "note" (for example n1, never the words of the note), and "text" empty.
+Return JSON with:
+- greeting: one short sentence that opens the show.
+- notes: one entry per note, in exactly the order the notes are given, each with two spoken lines:
+  - intro: one sentence said BEFORE the note plays. Say who is speaking and tease the topic. Do not give away what they say.
+  - after: said AFTER the note plays. Follow the instruction given with that note.
+- signoff: one short sentence that closes the show.
 
 Rules:
-- The order is always: greeting, then for each note [your introduction, the clip, your short reaction], then the sign-off.
-- Your introduction comes BEFORE the clip: say who is speaking and tease the topic, without giving away what they say.
-- Your reaction comes AFTER the clip: one short, warm sentence about what was just heard. It can lead into the next introduction in the same line.
-- Play every note exactly once.
-- Each host line is one to three short sentences. The whole show has at most 900 characters of host speech.
+- Every line is something you say out loud to the family. Never mention note numbers, languages, instructions or anything technical.
+- Keep every line under 200 characters.
 - Only say things that are in the notes. Do not invent news.`;
 }
 
-function scriptUser(notes: NoteRow[]): string {
+const AFTER_SAME = "React in a few warm words. The family just heard and understood this, so do not repeat it.";
+const AFTER_OTHER =
+  "The family could not understand this one. First say plainly what the person said, in at most 15 words, then add a few warm words.";
+
+function scriptUser(notes: NoteRow[], lang: Lang): string {
   return notes
     .map(
       (n, i) =>
-        `Note n${i + 1}\nSpeaker: ${n.speaker}\nSummary: ${n.gist_en}\nWhat they said: ${n.transcript}`,
+        `Note ${i + 1} of ${notes.length}\nSpeaker: ${n.speaker}\nSummary: ${n.gist_en}\nWhat they said: ${n.transcript}\nInstruction for "after": ${n.language === lang ? AFTER_SAME : AFTER_OTHER}`,
     )
     .join("\n\n");
 }
@@ -68,27 +75,26 @@ export async function writeScript(
 ): Promise<ScriptSegment[]> {
   const keys = notes.map((_, i) => `n${i + 1}`);
   let reason = "";
-  // At most two paid attempts: the first, and one retry if the shape is wrong.
-  for (let attempt = 1; attempt <= 2; attempt++) {
+  // At most three paid attempts, about ₹0.03 each. Seen live: roughly one
+  // answer in four is unusable, and two in a row has happened.
+  for (let attempt = 1; attempt <= SCRIPT_ATTEMPTS; attempt++) {
     let raw: unknown;
     try {
       raw = await chat<unknown>(
         {
           system: scriptSystem(LANGUAGE_NAMES[lang] ?? lang, groupName),
-          user: scriptUser(notes),
+          user: scriptUser(notes, lang),
           schema: SCRIPT_SCHEMA,
           maxTokens: 1500,
           temperature: 0.7,
           model,
           mock: () => ({
-            segments: [
-              { type: "host", text: "నమస్కారం! ఈరోజు మన కుటుంబ కబుర్లు విందాం.", note: "" },
-              ...keys.flatMap((key, i) => [
-                { type: "host", text: `ఇప్పుడు ${notes[i]!.speaker} ఏం చెప్పారో విందాం.`, note: "" },
-                { type: "clip", text: "", note: key },
-              ]),
-              { type: "host", text: "ఈరోజుకి ఇంతే. రేపు మళ్ళీ కలుద్దాం!", note: "" },
-            ],
+            greeting: "నమస్కారం! ఈరోజు మన కుటుంబ కబుర్లు విందాం.",
+            notes: keys.map((_key, i) => ({
+              intro: `ఇప్పుడు ${notes[i]!.speaker} ఏం చెప్పారో విందాం.`,
+              after: "భలే బాగుంది.",
+            })),
+            signoff: "ఈరోజుకి ఇంతే. రేపు మళ్ళీ కలుద్దాం!",
           }),
         },
         { ref: `episode:${episodeId}:script:${lang}:${attempt}` },
@@ -104,7 +110,7 @@ export async function writeScript(
     if (checked.ok) return checked.segments;
     reason = checked.reason;
   }
-  throw new Error(`host script rejected twice: ${reason}`);
+  throw new Error(`host script rejected ${SCRIPT_ATTEMPTS} times: ${reason}`);
 }
 
 /**
@@ -171,7 +177,7 @@ export async function buildEpisode(
 
     const found = await db
       .from("notes")
-      .select("id, transcript, gist_en, clip_path, clip_start, clip_end, profiles(display_name)")
+      .select("id, transcript, gist_en, language, clip_path, clip_start, clip_end, profiles(display_name)")
       .eq("group_id", groupId)
       .eq("show_date", showDate)
       .eq("status", "transcribed")
@@ -183,6 +189,7 @@ export async function buildEpisode(
       id: n.id as string,
       transcript: n.transcript as string,
       gist_en: (n.gist_en as string | null) ?? "",
+      language: (n.language as Lang | null) ?? null,
       clip_path: n.clip_path as string,
       clip_start: Number(n.clip_start),
       clip_end: Number(n.clip_end),

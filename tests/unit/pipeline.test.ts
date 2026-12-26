@@ -68,24 +68,35 @@ describe("pickSpan", () => {
 });
 
 describe("validateScript", () => {
-  const host = (text: string) => ({ type: "host", text, note: "" });
-  const clip = (note: string) => ({ type: "clip", text: "", note });
-  const good = { segments: [host("hello"), clip("n1"), host("next"), clip("n2"), host("bye")] };
+  const entry = (intro = "Here is someone.", after = "Lovely.") => ({ intro, after });
+  const good = { greeting: "Hello!", notes: [entry("First up."), entry("Next up.")], signoff: "Bye!" };
 
-  it("accepts a well-formed script", () => {
-    const result = validateScript(good, ["n1", "n2"]);
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.segments).toHaveLength(5);
+  it("lays the parts out in airing order", () => {
+    expect(validateScript(good, ["n1", "n2"])).toEqual({
+      ok: true,
+      segments: [
+        { type: "host", text: "Hello! First up." },
+        { type: "clip", note: "n1" },
+        { type: "host", text: "Lovely. Next up." },
+        { type: "clip", note: "n2" },
+        { type: "host", text: "Lovely. Bye!" },
+      ],
+    });
+  });
+  it("accepts lines in Telugu script", () => {
+    const telugu = { greeting: "నమస్కారం!", notes: [entry("ఇప్పుడు వెంకి.", "భలే.")], signoff: "సెలవు!" };
+    expect(validateScript(telugu, ["n1"]).ok).toBe(true);
   });
   it.each([
-    ["a missing note", { segments: [host("a"), clip("n1"), host("b")] }],
-    ["a note aired twice", { segments: [host("a"), clip("n1"), host("a"), clip("n1"), host("a"), clip("n2"), host("b")] }],
-    ["an unknown note", { segments: [host("a"), clip("n1"), host("a"), clip("n9"), host("b")] }],
-    ["an empty host line", { segments: [host(" "), clip("n1"), host("a"), clip("n2"), host("b")] }],
-    ["a clip with no introduction", { segments: [host("a"), clip("n1"), clip("n2"), host("b")] }],
-    ["no host opening", { segments: [clip("n1"), host("a"), clip("n2"), host("b")] }],
-    ["no host closing", { segments: [host("a"), clip("n1"), host("a"), clip("n2")] }],
-    ["too much host speech", { segments: [...Array.from({ length: 5 }, () => host("x".repeat(390))), clip("n1"), host("a"), clip("n2"), host("b")] }],
+    ["too few notes", { ...good, notes: [entry()] }],
+    ["too many notes", { ...good, notes: [entry(), entry(), entry()] }],
+    ["an empty introduction", { ...good, notes: [entry(" "), entry()] }],
+    ["an empty reaction", { ...good, notes: [entry("Hi.", ""), entry()] }],
+    ["no greeting", { ...good, greeting: "" }],
+    ["no sign-off", { ...good, signoff: undefined }],
+    ["a line that is too long", { ...good, greeting: "x".repeat(301) }],
+    ["an internal label read aloud", { ...good, notes: [entry("Hi.", "Listeners understand the clip: no. Nice."), entry()] }],
+    ["a note key read aloud", { ...good, notes: [entry("Now n1 plays."), entry()] }],
     ["something that is not a script", { nope: true }],
   ])("rejects %s", (_name, raw) => {
     expect(validateScript(raw, ["n1", "n2"]).ok).toBe(false);

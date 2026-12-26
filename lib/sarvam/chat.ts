@@ -73,9 +73,22 @@ export async function chat<T>(opts: ChatOptions<T>, ctx: Ctx): Promise<T> {
       `105B returned no content (finish_reason ${json.choices?.[0]?.finish_reason ?? "unknown"})`,
     );
   }
-  try {
-    return JSON.parse(content) as T;
-  } catch {
-    throw new SarvamError("105B returned text that is not JSON");
+  // Some answers arrive wrapped in a code fence or with stray text around
+  // the object, so take the outermost braces before giving up.
+  const first = content.indexOf("{");
+  const last = content.lastIndexOf("}");
+  for (const candidate of [content, first >= 0 && last > first ? content.slice(first, last + 1) : ""]) {
+    if (!candidate) continue;
+    try {
+      return JSON.parse(candidate) as T;
+    } catch {
+      // try the next candidate
+    }
   }
+  // Shape only, never the text: it can contain what a member said.
+  throw new SarvamError(
+    `105B returned text that is not JSON (length ${content.length}, finish_reason ${
+      json.choices?.[0]?.finish_reason ?? "unknown"
+    }, braces ${first >= 0}/${last >= 0})`,
+  );
 }

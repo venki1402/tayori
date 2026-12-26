@@ -4,8 +4,8 @@ How the system works now. Updated during phase 1 (26 Dec 2026).
 
 ## What exists
 
-Two screens and five endpoints, for one seeded group in one language
-(Telugu). There is no sign-in; every endpoint except health needs the
+Two screens and five endpoints, for one seeded group in two languages
+(Telugu and English). There is no sign-in; every endpoint except health needs the
 `DEMO_PASSCODE` header.
 
 ```
@@ -22,10 +22,11 @@ lib/pipeline/note.ts        processNote()
   2. lib/audio/ffmpeg.ts    convert to mono MP3, refuse over 30 s
   3. Storage                notes/<id>.mp3
   4. notes row              status "uploaded"
-  5. lib/sarvam transcribe  Saaras, the member's speak-in language, word times
+  5. lib/sarvam transcribe  Saaras, the language the member picked, word times
   6. lib/sarvam chat        105B: English gist + first and last word of the clip
-  7. lib/pipeline/clip.ts   pickSpan() turns that into 4 to 9 seconds, with fallbacks
-  8. ffmpeg cuts the clip   Storage clips/<id>.mp3
+  7. lib/pipeline/clip.ts   pickSpan(): 4 to 12 seconds, ending on a sentence
+  8. ffmpeg cuts the clip   with a fade; refused if it measures as silent
+                            Storage clips/<id>.mp3
   9. notes row              transcript, words, gist, clip, status "transcribed"
      any failure after 4    status "failed"
 ```
@@ -38,10 +39,14 @@ lib/pipeline/episode.ts     buildEpisode(group, date, language, { force })
        building and recent -> stop      ready and not forced -> return it
        4 builds used -> stop            otherwise claim it by bumping build_count
   2. no usable notes -> status "empty"
-  3. lib/sarvam chat        105B writes the host script as segments
-     lib/pipeline/script.ts validateScript(); one retry at most
+  for each language (Telugu, English):
+  3. lib/sarvam chat        105B (conversations) writes greeting, an intro and
+                            a line-after for each note, and a sign-off
+     lib/pipeline/script.ts validateScript() checks them and lays out the
+                            airing order; up to 3 attempts
   4. lib/sarvam speak       Bulbul per host line; tts_cache checked first
-  5. episode_variants row   the manifest; episodes status "ready"
+  5. episode_variants row   the manifest for that language
+  then episodes status "ready"
      any failure            status "failed"
 ```
 
