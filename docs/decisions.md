@@ -263,8 +263,9 @@ Entries marked OPEN are waiting on an answer and must not be built on.
   The plan said "only on a confident not-safe" and a first threshold of
   0.15 was written; on ten live samples a note reading out an OTP and card
   number scored 0.36 and would have aired, while every ordinary note scored
-  0.79 or more. 0.5 sits in that gap. Changed by Claude; flagged to the
-  developer for confirmation.
+  0.79 or more. 0.5 sits in that gap. Changed by Claude; confirmed by the
+  developer on 27 Dec after the live run, where a spoken OTP note was
+  withheld and a teasing note aired.
 - A withheld note stays out of the show. Only its sender is told. A
   row-level security policy hides it from group-mates, and a test proves it.
 - If Prism fails, the note airs with a middle score. A note is never lost
@@ -281,3 +282,14 @@ Entries marked OPEN are waiting on an answer and must not be built on.
 - The script validator no longer rejects a colon or the word "clip"; those
   are ordinary speech. It still rejects note keys, JSON punctuation and the
   internal label.
+
+## D25. Functions run in Mumbai (27 Dec 2026)
+
+- Problem: sending a note took 13 to 16 seconds on the live site.
+- Cause: Vercel runs functions in Washington DC by default, while Supabase
+  is in Mumbai and Sarvam is in India. A note makes about 20 calls to those
+  two, each crossing the world twice.
+- Fix: `vercel.json` pins functions to `bom1`. Independent note steps also
+  run at the same time (store with transcribe, Prism with clip cutting).
+- Result, measured live on a 15-second note: 2.8 seconds, of which 2.2 on
+  the server. The reply carries per-step timings for diagnosis.

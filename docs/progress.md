@@ -33,9 +33,7 @@ Updated 27 Dec 2026, phase 3 done and tested live end to end by script.
 
 1. Developer joins the "Test family" group by its invite link and listens
    to the family and friends shows; then it can be deleted.
-2. Developer confirms the 0.5 safety threshold (D24).
 3. Phase 4 plan.
-4. Sending a note takes 13 to 16 seconds on the live site. Worth shortening.
 5. Still open: API data retention on the Sarvam dashboard.
 
 ## Known problems and things not verified
@@ -120,7 +118,9 @@ Updated 27 Dec 2026, phase 3 done and tested live end to end by script.
   notes moving to the next show. Build times: 31 s and 26 s.
 - Still not verified by anyone: what the shows sound like, and every screen
   added in phase 3 in a browser.
-- Spend so far: about ₹26.
+- Sending a note took 13 to 16 s; after moving functions to Mumbai and
+  running steps in parallel it takes 2.8 s (D25). Builds were not re-timed.
+- Spend so far: about ₹26.20.
 
 ## Corrections to CLAUDE.md facts
 
