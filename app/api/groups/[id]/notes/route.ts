@@ -11,6 +11,7 @@ export const maxDuration = 60;
 
 /** A member sends a voice note. Runs the whole note pipeline before replying. */
 export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]/notes">) {
+  const started = Date.now();
   const session = await requireUser(request);
   if (session instanceof Response) return session;
   try {
@@ -50,6 +51,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]
       return Response.json({ error: "That is 10 notes for this show. More next time." }, { status: 429 });
     }
 
+    const checksMs = Date.now() - started;
     const result = await processNote({
       groupId: id,
       userId: session.userId,
@@ -62,6 +64,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]
       clipSec: result.clipSec,
       showDate,
       aired: result.aired,
+      // Durations only. Shown nowhere; there to diagnose a slow send.
+      timings: { checks: checksMs, ...result.timings, total: Date.now() - started },
     });
   } catch (err) {
     return errorResponse(err);

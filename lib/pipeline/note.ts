@@ -36,10 +36,20 @@ function wordList(words: Word[]): string {
     .join("\n");
 }
 
+export type NoteResult = {
+  noteId: string;
+  transcript: string;
+  clipSec: number;
+  aired: boolean;
+  /** Milliseconds per step, to see where a slow upload spends its time. */
+  timings: Record<string, number>;
+};
+
 /**
  * Everything that happens when a member sends a note:
- * convert -> store -> note row -> transcript -> gist and clip span -> Prism
- * (safe to air, kind, newsworthiness) -> clip file.
+ * convert -> [store + note row | transcript] -> gist and clip span ->
+ * [Prism | cut and store the clip] -> note row updated.
+ * Steps in brackets run at the same time, because the member is waiting.
  * Each paid step runs once; the note row records how far it got.
  * The caller has already checked that the sender belongs to the group.
  */
@@ -51,98 +61,125 @@ export async function processNote(input: {
   /** The member's speak-in language. */
   language: Lang;
   audio: Uint8Array;
-}): Promise<{ noteId: string; transcript: string; clipSec: number; aired: boolean }> {
+}): Promise<NoteResult> {
   const db = supabaseAdmin();
   const storage = db.storage.from("audio");
+  const timings: Record<string, number> = {};
+  const timed = async <T>(step: string, work: () => Promise<T>): Promise<T> => {
+    const start = Date.now();
+    try {
+      return await work();
+    } finally {
+      timings[step] = Date.now() - start;
+    }
+  };
 
-  const { mp3, durationSec } = await toMp3(input.audio);
-
+  const { mp3, durationSec } = await timed("convert", () => toMp3(input.audio));
   const noteId = randomUUID();
   const audioPath = `notes/${noteId}.mp3`;
-  const upload = await storage.upload(audioPath, mp3, { contentType: "audio/mpeg" });
-  if (upload.error) throw new Error(`note upload failed: ${upload.error.message}`);
 
-  const inserted = await db.from("notes").insert({
-    id: noteId,
-    group_id: input.groupId,
-    user_id: input.userId,
-    show_date: input.showDate,
-    audio_path: audioPath,
-    duration_sec: durationSec,
-    status: "uploaded",
-  });
-  if (inserted.error) throw new Error(`note insert failed: ${inserted.error.message}`);
+  // Saving the recording and transcribing it do not depend on each other.
+  const [saved, heard] = await Promise.allSettled([
+    timed("store", async () => {
+      const upload = await storage.upload(audioPath, mp3, { contentType: "audio/mpeg" });
+      if (upload.error) throw new Error(`note upload failed: ${upload.error.message}`);
+      const inserted = await db.from("notes").insert({
+        id: noteId,
+        group_id: input.groupId,
+        user_id: input.userId,
+        show_date: input.showDate,
+        audio_path: audioPath,
+        duration_sec: durationSec,
+        status: "uploaded",
+      });
+      if (inserted.error) throw new Error(`note insert failed: ${inserted.error.message}`);
+    }),
+    timed("transcribe", () =>
+      transcribe(
+        new Blob([new Uint8Array(mp3)], { type: "audio/mpeg" }),
+        { language: input.language, durationSec },
+        { ref: `note:${noteId}:stt` },
+      ),
+    ),
+  ]);
+  if (saved.status === "rejected") throw saved.reason;
 
   try {
-    const transcript = await transcribe(
-      new Blob([new Uint8Array(mp3)], { type: "audio/mpeg" }),
-      { language: input.language, durationSec },
-      { ref: `note:${noteId}:stt` },
-    );
+    if (heard.status === "rejected") throw heard.reason;
+    const transcript = heard.value;
     if (!transcript.text.trim()) throw new Error("empty transcript");
 
-    const gist = await chat<Gist>(
-      {
-        system: GIST_SYSTEM,
-        user: `Audio length: ${durationSec.toFixed(1)} s\n\n${wordList(transcript.words)}`,
-        schema: GIST_SCHEMA,
-        maxTokens: 300,
-        temperature: 0.2,
-        mock: () => ({
-          gist_en: "They made dosa on their own for the first time today.",
-          first_word: 0,
-          last_word: Math.max(0, transcript.words.length - 1),
-        }),
-      },
-      { ref: `note:${noteId}:gist` },
+    const gist = await timed("gist", () =>
+      chat<Gist>(
+        {
+          system: GIST_SYSTEM,
+          user: `Audio length: ${durationSec.toFixed(1)} s\n\n${wordList(transcript.words)}`,
+          schema: GIST_SCHEMA,
+          maxTokens: 300,
+          temperature: 0.2,
+          mock: () => ({
+            gist_en: "They made dosa on their own for the first time today.",
+            first_word: 0,
+            last_word: Math.max(0, transcript.words.length - 1),
+          }),
+        },
+        { ref: `note:${noteId}:gist` },
+      ),
     );
 
-    // Prism: may it air, what kind of note is it, how newsworthy. A note is
-    // never lost because this step failed; it airs with a middle rank.
-    let judgement: Judgement = NEUTRAL;
-    try {
-      judgement = await judgeNote(
-        { gistEn: gist.gist_en, transcript: transcript.text },
-        `note:${noteId}:prism`,
-      );
-    } catch (err) {
-      console.error(`prism failed: ${err instanceof Error ? err.message : "unknown"}`);
-    }
-
     const span = pickSpan(transcript.words, gist.first_word, gist.last_word, durationSec);
-    const clip = await toMp3(new Uint8Array(mp3), span);
-    // A clip chosen from spoken words cannot be silent. If it is, the cut is
-    // wrong, and a failed note is better than dead air in the show.
-    if ((await meanVolumeDb(new Uint8Array(clip.mp3))) < SILENCE_DB) {
-      throw new AudioError("the clip came out silent");
-    }
     const clipPath = `clips/${noteId}.mp3`;
-    const clipUpload = await storage.upload(clipPath, clip.mp3, { contentType: "audio/mpeg" });
-    if (clipUpload.error) throw new Error(`clip upload failed: ${clipUpload.error.message}`);
 
-    const updated = await db
-      .from("notes")
-      .update({
-        language: isLang(transcript.language) ? transcript.language : input.language,
-        transcript: transcript.text,
-        words: transcript.words,
-        gist_en: gist.gist_en.slice(0, 300),
-        safe_to_air: judgement.safeToAir,
-        category: judgement.category,
-        score: judgement.score,
-        clip_path: clipPath,
-        clip_start: span.start,
-        clip_end: span.end,
-        status: "transcribed",
-      })
-      .eq("id", noteId);
-    if (updated.error) throw new Error(`note update failed: ${updated.error.message}`);
+    // Judging the note and cutting its clip both need only the gist.
+    const [judgement] = await Promise.all([
+      // Prism: may it air, what kind of note is it, how newsworthy. A note is
+      // never lost because this step failed; it airs with a middle rank.
+      timed("prism", () =>
+        judgeNote({ gistEn: gist.gist_en, transcript: transcript.text }, `note:${noteId}:prism`).catch(
+          (err: unknown): Judgement => {
+            console.error(`prism failed: ${err instanceof Error ? err.message : "unknown"}`);
+            return NEUTRAL;
+          },
+        ),
+      ),
+      timed("clip", async () => {
+        const clip = await toMp3(new Uint8Array(mp3), span);
+        // A clip chosen from spoken words cannot be silent. If it is, the cut
+        // is wrong, and a failed note is better than dead air in the show.
+        if ((await meanVolumeDb(new Uint8Array(clip.mp3))) < SILENCE_DB) {
+          throw new AudioError("the clip came out silent");
+        }
+        const upload = await storage.upload(clipPath, clip.mp3, { contentType: "audio/mpeg" });
+        if (upload.error) throw new Error(`clip upload failed: ${upload.error.message}`);
+      }),
+    ]);
+
+    await timed("save", async () => {
+      const updated = await db
+        .from("notes")
+        .update({
+          language: isLang(transcript.language) ? transcript.language : input.language,
+          transcript: transcript.text,
+          words: transcript.words,
+          gist_en: gist.gist_en.slice(0, 300),
+          safe_to_air: judgement.safeToAir,
+          category: judgement.category,
+          score: judgement.score,
+          clip_path: clipPath,
+          clip_start: span.start,
+          clip_end: span.end,
+          status: "transcribed",
+        })
+        .eq("id", noteId);
+      if (updated.error) throw new Error(`note update failed: ${updated.error.message}`);
+    });
 
     return {
       noteId,
       transcript: transcript.text,
       clipSec: span.end - span.start,
       aired: judgement.safeToAir,
+      timings,
     };
   } catch (err) {
     await db.from("notes").update({ status: "failed" }).eq("id", noteId);
