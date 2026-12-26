@@ -1,0 +1,64 @@
+import { errorResponse } from "@/lib/api-errors";
+import { MAX_UPLOAD_BYTES } from "@/lib/audio/ffmpeg";
+import { isLang } from "@/lib/languages";
+import { MAX_NOTES_PER_MEMBER_PER_SHOW } from "@/lib/limits";
+import { processNote } from "@/lib/pipeline/note";
+import { membership, requireUser } from "@/lib/server/auth";
+import { currentOpenShow } from "@/lib/server/group";
+import { supabaseAdmin } from "@/lib/supabase/admin";
+
+export const maxDuration = 60;
+
+/** A member sends a voice note. Runs the whole note pipeline before replying. */
+export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]/notes">) {
+  const session = await requireUser(request);
+  if (session instanceof Response) return session;
+  try {
+    const { id } = await ctx.params;
+    if (!(await membership(session, id))) {
+      return Response.json({ error: "Group not found" }, { status: 404 });
+    }
+    const length = Number(request.headers.get("content-length") ?? 0);
+    if (length > MAX_UPLOAD_BYTES + 4096) {
+      return Response.json({ error: "Recording is too large" }, { status: 413 });
+    }
+    const form = await request.formData();
+    const file = form.get("audio");
+    if (!(file instanceof Blob) || file.size === 0) {
+      return Response.json({ error: "No audio received" }, { status: 400 });
+    }
+
+    const db = supabaseAdmin();
+    const [group, profile] = await Promise.all([
+      db.from("groups").select("id, cutoff_time, time_zone").eq("id", id).single(),
+      db.from("profiles").select("speak_lang").eq("id", session.userId).single(),
+    ]);
+    if (group.error || profile.error) throw new Error("group or profile read failed");
+    const language = profile.data.speak_lang;
+    if (!isLang(language)) return Response.json({ error: "Set your language first" }, { status: 409 });
+
+    const showDate = await currentOpenShow(
+      group.data as { id: string; cutoff_time: string; time_zone: string },
+    );
+    const sent = await db
+      .from("notes")
+      .select("id", { count: "exact", head: true })
+      .eq("group_id", id)
+      .eq("user_id", session.userId)
+      .eq("show_date", showDate);
+    if ((sent.count ?? 0) >= MAX_NOTES_PER_MEMBER_PER_SHOW) {
+      return Response.json({ error: "That is 10 notes for this show. More next time." }, { status: 429 });
+    }
+
+    const result = await processNote({
+      groupId: id,
+      userId: session.userId,
+      showDate,
+      language,
+      audio: new Uint8Array(await file.arrayBuffer()),
+    });
+    return Response.json({ transcript: result.transcript, clipSec: result.clipSec, showDate });
+  } catch (err) {
+    return errorResponse(err);
+  }
+}

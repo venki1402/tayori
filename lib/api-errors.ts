@@ -1,14 +1,10 @@
 import { AudioError } from "@/lib/audio/ffmpeg";
-import { NotFoundError } from "@/lib/pipeline/note";
 import { CapReachedError, CreditsExhaustedError, SarvamError } from "@/lib/sarvam";
 
 /** Turns a pipeline error into a response a person can read. */
 export function errorResponse(err: unknown): Response {
   if (err instanceof AudioError) {
     return Response.json({ error: err.message }, { status: 400 });
-  }
-  if (err instanceof NotFoundError) {
-    return Response.json({ error: err.message }, { status: 404 });
   }
   if (err instanceof CapReachedError) {
     return Response.json(

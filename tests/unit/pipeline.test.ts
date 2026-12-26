@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pickSpan } from "@/lib/pipeline/clip";
-import { istDate } from "@/lib/pipeline/dates";
+import { addDays, isDue, localNow, openShowDate, scheduledShowDate } from "@/lib/pipeline/dates";
 import { validateScript } from "@/lib/pipeline/script";
 import type { Word } from "@/lib/sarvam";
 
@@ -103,9 +103,37 @@ describe("validateScript", () => {
   });
 });
 
-describe("istDate", () => {
-  it("rolls over at midnight in India, not UTC", () => {
-    expect(istDate(new Date("2026-12-26T18:29:00Z"))).toBe("2026-12-26");
-    expect(istDate(new Date("2026-12-26T18:31:00Z"))).toBe("2026-12-27");
+describe("show dates", () => {
+  const group = { cutoff_time: "06:00:00", time_zone: "Asia/Kolkata" };
+  // 05:59 IST on 27 Dec is 00:29 UTC; 06:01 IST is 00:31 UTC.
+  const before = new Date("2026-12-27T00:29:00Z");
+  const after = new Date("2026-12-27T00:31:00Z");
+
+  it("reads the clock in the group's time zone", () => {
+    expect(localNow(new Date("2026-12-26T19:00:00Z"), "Asia/Kolkata")).toEqual({ date: "2026-12-27", minutes: 30 });
+    expect(localNow(new Date("2026-12-26T19:00:00Z"), "America/New_York")).toEqual({ date: "2026-12-26", minutes: 14 * 60 });
+  });
+  it("puts a note before the cut-off in today's show", () => {
+    expect(scheduledShowDate(group, before)).toBe("2026-12-27");
+  });
+  it("puts a note after the cut-off in tomorrow's show", () => {
+    expect(scheduledShowDate(group, after)).toBe("2026-12-28");
+  });
+  it("puts a late-evening note in the next morning's show", () => {
+    expect(scheduledShowDate(group, new Date("2026-12-26T16:00:00Z"))).toBe("2026-12-27");
+  });
+  it("skips a show the owner already closed", () => {
+    expect(openShowDate(group, ["2026-12-27"], before)).toBe("2026-12-28");
+    expect(openShowDate(group, ["2026-12-27", "2026-12-28"], before)).toBe("2026-12-29");
+    expect(openShowDate(group, ["2026-12-25"], before)).toBe("2026-12-27");
+  });
+  it("knows when a show is due", () => {
+    expect(isDue(group, "2026-12-27", before)).toBe(false);
+    expect(isDue(group, "2026-12-27", after)).toBe(true);
+    expect(isDue(group, "2026-12-26", before)).toBe(true);
+    expect(isDue(group, "2026-12-28", after)).toBe(false);
+  });
+  it("adds days across a year end", () => {
+    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
   });
 });

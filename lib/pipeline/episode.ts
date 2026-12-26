@@ -1,5 +1,6 @@
 import { tone } from "@/lib/audio/ffmpeg";
-import { HOST_VOICE, MAX_BUILDS_PER_SHOW } from "@/lib/demo";
+import { MAX_BUILDS_PER_SHOW, MAX_LANGS_PER_GROUP } from "@/lib/limits";
+import { HOST_VOICE, LANGUAGE_NAME_EN } from "@/lib/voices";
 import type { Lang } from "@/lib/languages";
 import { SarvamError, chat, speak } from "@/lib/sarvam";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -31,7 +32,6 @@ export type NoteRow = {
 const SCRIPT_MODEL = "sarvam-105b-conversations" as const;
 const SCRIPT_ATTEMPTS = 3;
 const STALE_BUILD_MS = 5 * 60 * 1000;
-const LANGUAGE_NAMES: Partial<Record<Lang, string>> = { "te-IN": "Telugu", "en-IN": "Indian English" };
 
 function scriptSystem(language: string, groupName: string): string {
   return `You are the warm, lively host of a short daily radio show for one family, "${groupName}".
@@ -82,7 +82,7 @@ export async function writeScript(
     try {
       raw = await chat<unknown>(
         {
-          system: scriptSystem(LANGUAGE_NAMES[lang] ?? lang, groupName),
+          system: scriptSystem(LANGUAGE_NAME_EN[lang], groupName),
           user: scriptUser(notes, lang),
           schema: SCRIPT_SCHEMA,
           maxTokens: 1500,
@@ -113,6 +113,41 @@ export async function writeScript(
   throw new Error(`host script rejected ${SCRIPT_ATTEMPTS} times: ${reason}`);
 }
 
+/** Runs fn over items with at most `limit` in flight, keeping the order. */
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i]!);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
+/**
+ * The languages a group's show is made in: its members' listening
+ * languages, most common first, capped so cost cannot grow with the group.
+ */
+export async function groupLanguages(groupId: string): Promise<Lang[]> {
+  const { data, error } = await supabaseAdmin()
+    .from("memberships")
+    .select("profiles(listen_lang)")
+    .eq("group_id", groupId);
+  if (error) throw new Error(`members read failed: ${error.message}`);
+  const counts = new Map<Lang, number>();
+  for (const row of data ?? []) {
+    const lang = (row.profiles as unknown as { listen_lang: Lang } | null)?.listen_lang;
+    if (lang) counts.set(lang, (counts.get(lang) ?? 0) + 1);
+  }
+  return [...counts.entries()]
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, MAX_LANGS_PER_GROUP)
+    .map(([lang]) => lang);
+}
+
 /**
  * Builds the show for one group and date. Safe to call twice: a ready show
  * is returned as it is unless force is set, and forced rebuilds are capped.
@@ -126,9 +161,6 @@ export async function buildEpisode(
   opts: { force?: boolean } = {},
 ): Promise<BuildResult> {
   const db = supabaseAdmin();
-  for (const lang of langs) {
-    if (!HOST_VOICE[lang]) throw new Error(`no host voice chosen for ${lang}`);
-  }
 
   // Claim the build. The unique key on (group, date) means two callers
   // cannot both insert; the loser falls through to the existing row.
@@ -204,32 +236,34 @@ export async function buildEpisode(
     // One variant per listening language. They share the same member clips;
     // only the host's script and speech differ.
     for (const lang of langs) {
-      const voice = HOST_VOICE[lang]!;
+      const voice = HOST_VOICE[lang];
       const script = await writeScript(notes, lang, group.data.name as string, episodeId);
 
-      const segments: ManifestSegment[] = [];
-      // One speech request per host line, in order. The script validator has
-      // already bounded how many lines and characters there can be.
-      for (const segment of script) {
+      // One speech request per host line, three at a time. The script
+      // validator has already bounded how many lines and characters there are.
+      const spoken = await mapLimit(script, 3, (segment) =>
+        segment.type === "host"
+          ? speak(
+              { text: segment.text, language: lang, voice },
+              { ref: `episode:${episodeId}:tts:${lang}` },
+              (text) => tone(Math.min(4, Math.max(1, text.length / 25))),
+            )
+          : Promise.resolve(null),
+      );
+      const segments: ManifestSegment[] = script.map((segment, i) => {
         if (segment.type === "host") {
-          const spoken = await speak(
-            { text: segment.text, language: lang, voice },
-            { ref: `episode:${episodeId}:tts:${lang}` },
-            (text) => tone(Math.min(4, Math.max(1, text.length / 25))),
-          );
-          segments.push({ type: "host", audio: spoken.audioPath, text: segment.text });
-        } else {
-          const note = notes[Number(segment.note.slice(1)) - 1]!;
-          segments.push({
-            type: "clip",
-            note_id: note.id,
-            audio: note.clip_path,
-            speaker: note.speaker,
-            start: 0,
-            end: Math.round((note.clip_end - note.clip_start) * 100) / 100,
-          });
+          return { type: "host", audio: spoken[i]!.audioPath, text: segment.text };
         }
-      }
+        const note = notes[Number(segment.note.slice(1)) - 1]!;
+        return {
+          type: "clip",
+          note_id: note.id,
+          audio: note.clip_path,
+          speaker: note.speaker,
+          start: 0,
+          end: Math.round((note.clip_end - note.clip_start) * 100) / 100,
+        };
+      });
 
       const manifest: Manifest = { episode_id: episodeId, lang, segments };
       const saved = await db

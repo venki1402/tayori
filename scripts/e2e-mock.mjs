@@ -1,0 +1,118 @@
+// End-to-end check of the group flow against a locally running server in
+// MOCK mode. Creates two throwaway members and a group in the real Supabase
+// project, runs the whole flow over HTTP, then deletes everything it made.
+// It refuses to run unless the server reports mock mode, so it cannot spend.
+//
+//   SARVAM_MOCK=1 pnpm start -p 3111      (in one terminal)
+//   node scripts/e2e-mock.mjs http://localhost:3111 path/to/recording.webm
+import { readFile } from "node:fs/promises";
+import { createClient } from "@supabase/supabase-js";
+
+process.loadEnvFile(".env.local");
+const [base, audioPath] = process.argv.slice(2);
+const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+const admin = createClient(url, process.env.SUPABASE_SECRET_KEY, { auth: { persistSession: false } });
+
+const health = await (await fetch(`${base}/api/health`)).json();
+if (health.sarvamMock !== true) throw new Error("Server is not in mock mode. Stopping.");
+
+const run = crypto.randomUUID().slice(0, 8);
+const users = [];
+let groupId;
+let failed = 0;
+const check = (name, ok, detail = "") => {
+  if (!ok) failed++;
+  console.log(`${ok ? "ok  " : "FAIL"} ${name}${detail ? ` (${detail})` : ""}`);
+};
+
+async function member(label) {
+  const email = `e2e-${run}-${label}@example.com`;
+  const password = crypto.randomUUID();
+  const created = await admin.auth.admin.createUser({ email, password, email_confirm: true });
+  if (created.error) throw created.error;
+  users.push(created.data.user.id);
+  const client = createClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false } });
+  const signed = await client.auth.signInWithPassword({ email, password });
+  if (signed.error) throw signed.error;
+  const token = signed.data.session.access_token;
+  return async (path, init = {}) => {
+    const res = await fetch(`${base}${path}`, { ...init, headers: { ...init.headers, authorization: `Bearer ${token}` } });
+    return { status: res.status, body: await res.json().catch(() => ({})) };
+  };
+}
+const json = (body) => ({ method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+
+try {
+  const audio = new Blob([await readFile(audioPath)], { type: "audio/webm" });
+  const note = () => { const f = new FormData(); f.append("audio", audio, "note.webm"); return { method: "POST", body: f }; };
+  const asha = await member("a");
+  const ben = await member("b");
+  const outsider = await member("c");
+
+  check("no token is refused", (await fetch(`${base}/api/me`)).status === 401);
+  check("new member has no profile", (await asha("/api/me")).body.profile === null);
+  check("create group needs a profile", (await asha("/api/groups", json({ name: "x", code: process.env.DEMO_PASSCODE }))).status === 409);
+  check("profile rejects a bad language", (await asha("/api/profile", json({ name: "Asha", speakLang: "xx", listenLang: "te-IN" }))).status === 400);
+  check("profile saves", (await asha("/api/profile", json({ name: "Asha", speakLang: "te-IN", listenLang: "te-IN" }))).status === 200);
+  check("create group needs the code", (await asha("/api/groups", json({ name: "E2E", code: "wrong" }))).status === 403);
+  const made = await asha("/api/groups", json({ name: `E2E ${run}`, type: "family", code: process.env.DEMO_PASSCODE }));
+  groupId = made.body.id;
+  check("group created", made.status === 200 && !!groupId);
+
+  const home = await asha(`/api/groups/${groupId}`);
+  check("owner sees the group", home.status === 200 && home.body.role === "owner" && home.body.members.length === 1);
+  const code = home.body.inviteCode;
+  const invite = await (await fetch(`${base}/api/invites/${code}`)).json();
+  check("invite shows group and inviter", invite.name === `E2E ${run}` && invite.invitedBy === "Asha");
+  check("bad invite is 404", (await fetch(`${base}/api/invites/${"0".repeat(32)}`)).status === 404);
+
+  check("outsider cannot read the group", (await outsider(`/api/groups/${groupId}`)).status === 404);
+  check("outsider cannot post a note", (await outsider(`/api/groups/${groupId}/notes`, note())).status === 404);
+  check("outsider cannot read the show", (await outsider(`/api/groups/${groupId}/show`)).status === 404);
+
+  check("join needs a profile", (await ben("/api/groups/join", json({ code }))).status === 409);
+  await ben("/api/profile", json({ name: "Ben", speakLang: "en-IN", listenLang: "en-IN" }));
+  check("join works", (await ben("/api/groups/join", json({ code }))).body.id === groupId);
+  check("joining twice is harmless", (await ben("/api/groups/join", json({ code }))).status === 200);
+  check("two members now", (await ben(`/api/groups/${groupId}`)).body.members.length === 2);
+
+  const n1 = await asha(`/api/groups/${groupId}/notes`, note());
+  const n2 = await ben(`/api/groups/${groupId}/notes`, note());
+  check("both notes accepted", n1.status === 200 && n2.status === 200, `${n1.status} ${n2.status} ${n1.body.error ?? ""}`);
+  const mid = (await asha(`/api/groups/${groupId}`)).body;
+  check("both marked as sent", mid.members.every((m) => m.posted) && mid.openShow.noteCount === 2);
+  const firstShow = mid.openShow.date;
+
+  check("member cannot close the show", (await ben(`/api/groups/${groupId}/build`, json({}))).status === 403);
+  check("no show before it is built", (await asha(`/api/groups/${groupId}/show`)).body.show === null);
+  const built = await asha(`/api/groups/${groupId}/build`, json({}));
+  check("owner closes the show", built.body.status === "ready" && built.body.showDate === firstShow, JSON.stringify(built.body));
+
+  const te = (await asha(`/api/groups/${groupId}/show`)).body.show;
+  const en = (await ben(`/api/groups/${groupId}/show`)).body.show;
+  check("Asha gets Telugu, Ben gets English", te?.lang === "te-IN" && en?.lang === "en-IN" && te.inMyLanguage && en.inMyLanguage);
+  check("show has host lines and both clips", te?.segments.filter((s) => s.type === "clip").length === 2 && te.segments[0].type === "host");
+  const media = await fetch(te.segments.find((s) => s.type === "clip").url);
+  check("clip link plays", media.status === 200 && media.headers.get("content-type") === "audio/mpeg");
+  check("only the owner is offered a rebuild", te.rebuildsLeft === 3 && en.rebuildsLeft === 0);
+
+  const n3 = await ben(`/api/groups/${groupId}/notes`, note());
+  check("a late note goes to the next show", n3.status === 200 && n3.body.showDate > firstShow, `${firstShow} -> ${n3.body.showDate}`);
+  const after = (await asha(`/api/groups/${groupId}`)).body;
+  check("next show is open with one note", after.openShow.date === n3.body.showDate && after.openShow.noteCount === 1 && after.latestShowDate === firstShow);
+  const rebuilt = await asha(`/api/groups/${groupId}/build`, json({ date: firstShow }));
+  check("owner can remake the first show", rebuilt.body.status === "ready" && rebuilt.body.reused === false);
+} catch (err) {
+  failed++;
+  console.log("FAIL threw:", err?.message);
+} finally {
+  if (groupId) {
+    const notes = await admin.from("notes").select("audio_path, clip_path").eq("group_id", groupId);
+    const paths = (notes.data ?? []).flatMap((n) => [n.audio_path, n.clip_path]).filter(Boolean);
+    if (paths.length) await admin.storage.from("audio").remove(paths);
+    await admin.from("groups").delete().eq("id", groupId);
+  }
+  for (const id of users) await admin.auth.admin.deleteUser(id);
+  console.log(failed ? `${failed} FAILED` : "all passed", "· cleaned up");
+  process.exit(failed ? 1 : 0);
+}

@@ -4,7 +4,6 @@ import { isLang, type Lang } from "@/lib/languages";
 import { chat, transcribe, type Word } from "@/lib/sarvam";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { pickSpan } from "./clip";
-import { istDate } from "./dates";
 
 const SILENCE_DB = -60;
 
@@ -36,31 +35,23 @@ function wordList(words: Word[]): string {
     .join("\n");
 }
 
-export class NotFoundError extends Error {}
-
 /**
  * Everything that happens when a member sends a note:
  * convert -> store -> note row -> transcript -> gist and clip span -> clip file.
  * Each paid step runs once; the note row records how far it got.
+ * The caller has already checked that the sender belongs to the group.
  */
 export async function processNote(input: {
   groupId: string;
   userId: string;
-  /** The language the member says they are speaking in. */
+  /** The show this note will air in. */
+  showDate: string;
+  /** The member's speak-in language. */
   language: Lang;
   audio: Uint8Array;
 }): Promise<{ noteId: string; transcript: string; clipSec: number }> {
   const db = supabaseAdmin();
   const storage = db.storage.from("audio");
-
-  const member = await db
-    .from("memberships")
-    .select("user_id")
-    .eq("group_id", input.groupId)
-    .eq("user_id", input.userId)
-    .maybeSingle();
-  if (member.error) throw new Error(`membership read failed: ${member.error.message}`);
-  if (!member.data) throw new NotFoundError("not a member of this group");
 
   const { mp3, durationSec } = await toMp3(input.audio);
 
@@ -73,7 +64,7 @@ export async function processNote(input: {
     id: noteId,
     group_id: input.groupId,
     user_id: input.userId,
-    show_date: istDate(),
+    show_date: input.showDate,
     audio_path: audioPath,
     duration_sec: durationSec,
     status: "uploaded",
