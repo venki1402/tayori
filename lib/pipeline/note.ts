@@ -1,10 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { toMp3 } from "@/lib/audio/ffmpeg";
+import { AudioError, meanVolumeDb, toMp3 } from "@/lib/audio/ffmpeg";
 import { isLang, type Lang } from "@/lib/languages";
 import { chat, transcribe, type Word } from "@/lib/sarvam";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { pickSpan } from "./clip";
 import { istDate } from "./dates";
+
+const SILENCE_DB = -60;
 
 const GIST_SCHEMA = {
   name: "note_gist",
@@ -104,6 +106,11 @@ export async function processNote(input: {
 
     const span = pickSpan(transcript.words, gist.first_word, gist.last_word, durationSec);
     const clip = await toMp3(new Uint8Array(mp3), span);
+    // A clip chosen from spoken words cannot be silent. If it is, the cut is
+    // wrong, and a failed note is better than dead air in the show.
+    if ((await meanVolumeDb(new Uint8Array(clip.mp3))) < SILENCE_DB) {
+      throw new AudioError("the clip came out silent");
+    }
     const clipPath = `clips/${noteId}.mp3`;
     const clipUpload = await storage.upload(clipPath, clip.mp3, { contentType: "audio/mpeg" });
     if (clipUpload.error) throw new Error(`clip upload failed: ${clipUpload.error.message}`);

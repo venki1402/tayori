@@ -50,19 +50,22 @@ export async function toMp3(
     const inPath = join(dir, "in");
     const outPath = join(dir, "out.mp3");
     await writeFile(inPath, input);
-    const cut = span
-      ? ["-ss", String(span.start), "-to", String(span.end)]
+    // The span is given BEFORE -i, so ffmpeg seeks first and the clip's own
+    // clock starts at zero. The fade times below are on that clock. (Given
+    // after -i, filters see the original clock and the fade-out silences
+    // everything past its start time. That shipped once: see decision D20.)
+    const length = span ? span.end - span.start : 0;
+    const seek = span
+      ? ["-ss", span.start.toFixed(2), "-t", length.toFixed(2)]
       : // A little over the limit is tolerated; far over is refused below.
         ["-t", String(MAX_NOTE_SECONDS + 5)];
-    // A cut clip fades in and out so it does not start or stop with a click.
-    const length = span ? span.end - span.start : 0;
     const fade = span
       ? ["-af", `afade=t=in:d=0.08,afade=t=out:st=${Math.max(0, length - 0.25).toFixed(2)}:d=0.25`]
       : [];
     const stderr = await run([
       "-hide_banner", "-nostdin", "-y",
+      ...seek,
       "-i", inPath,
-      ...cut,
       ...fade,
       "-vn", "-ac", "1", "-ar", "44100", "-b:a", "64k",
       outPath,
@@ -72,6 +75,23 @@ export async function toMp3(
       throw new AudioError("recording is longer than 30 seconds");
     }
     return { mp3: await readFile(outPath), durationSec };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** Average loudness in dB. Speech is around -20 to -30; silence is below -60. */
+export async function meanVolumeDb(input: Uint8Array): Promise<number> {
+  const dir = await mkdtemp(join(tmpdir(), "tayori-"));
+  try {
+    const inPath = join(dir, "in");
+    await writeFile(inPath, input);
+    const stderr = await run([
+      "-hide_banner", "-nostdin", "-i", inPath, "-af", "volumedetect", "-f", "null", "-",
+    ]);
+    const match = stderr.match(/mean_volume:\s*(-?[\d.]+) dB/);
+    if (!match) throw new AudioError("could not measure the audio level");
+    return Number(match[1]);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }

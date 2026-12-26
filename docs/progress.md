@@ -80,7 +80,12 @@ Updated 26 Dec 2026, phase 1 built; waiting on the live phone test.
   own. The English variant, speak-in choice and new clip logic were NOT run
   end to end locally, because today's real notes are in the shared
   database. Covered by unit tests, typecheck and build only.
-- Spend so far: about ₹3.00 across 29 calls.
+- Second phone test: English note, rebuild and English show all worked,
+  except that the new clip was silent (fixed, D20). A two-language build of
+  5 notes took about 85 seconds, nearly all of it speech requests made one
+  after another.
+- Spend so far: ₹7.16 across 50 calls (speech ₹5.57, transcription ₹1.31,
+  105B ₹0.28).
 
 ## Corrections to CLAUDE.md facts
 

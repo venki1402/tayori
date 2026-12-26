@@ -177,7 +177,19 @@ Entries marked OPEN are waiting on an answer and must not be built on.
   variant. Cost per show roughly doubles to about ₹5.
 - A script answer that is not JSON is retried once, like an invalid script.
   Seen live: about one answer in four is unusable.
-- English host voice: `simran_en_conversation` is a placeholder until the
-  developer picks from the audition.
-- Script model for Telugu: OPEN between `sarvam-105b` and
-  `sarvam-105b-conversations`; the developer is comparing them.
+- English host voice: `simran_en_conversation`, picked by the developer.
+- Script model: `sarvam-105b-conversations` for both languages, picked by
+  the developer after reading both Telugu scripts. Gists stay on
+  `sarvam-105b`.
+
+## D20. The silent clip (26 Dec 2026)
+
+- What happened: the first clip made with the new fade was completely
+  silent in the live show. The fade-out was timed on the note's clock, not
+  the clip's, so any clip starting later than its own length was muted.
+- Cause: `-ss` was passed to ffmpeg after `-i`. Filters then see original
+  timestamps. It shipped because the change was not run end to end.
+- Fix: seek before `-i`; a test cuts clips from late in a tone and checks
+  they are audible; the note pipeline now fails a note whose clip measures
+  below -60 dB instead of airing silence.
+- The stored clip was re-cut from the stored note. No Sarvam cost.

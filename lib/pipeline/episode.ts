@@ -25,7 +25,8 @@ export type NoteRow = {
   speaker: string;
 };
 
-const SCRIPT_MODEL = "sarvam-105b" as const;
+// Chosen by ear over sarvam-105b: its spoken style is more natural (D20).
+const SCRIPT_MODEL = "sarvam-105b-conversations" as const;
 const STALE_BUILD_MS = 5 * 60 * 1000;
 const LANGUAGE_NAMES: Partial<Record<Lang, string>> = { "te-IN": "Telugu", "en-IN": "Indian English" };
 
