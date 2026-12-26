@@ -37,3 +37,10 @@ const TRANSLATE_INR_PER_1000_CHARS = 2;
 export function translateCostInr(characters: number): number {
   return (characters / 1000) * TRANSLATE_INR_PER_1000_CHARS;
 }
+
+const PRISM_INR_PER_M_INPUT = 4;
+
+/** Prism charges for input tokens only. */
+export function prismCostInr(inputTokens: number): number {
+  return (inputTokens * PRISM_INR_PER_M_INPUT) / 1_000_000;
+}

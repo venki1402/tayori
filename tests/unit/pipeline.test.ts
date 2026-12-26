@@ -3,6 +3,10 @@ import { pickSpan } from "@/lib/pipeline/clip";
 import { addDays, isDue, localNow, openShowDate, scheduledShowDate } from "@/lib/pipeline/dates";
 import { clipText } from "@/lib/pipeline/clip-text";
 import { dueShows } from "@/lib/pipeline/due";
+import { toJudgement } from "@/lib/pipeline/judge";
+import { hostVoice } from "@/lib/pipeline/persona";
+import { selectNotes } from "@/lib/pipeline/select";
+import { QUESTIONS, pickQuestion } from "@/lib/questions";
 import { validateScript } from "@/lib/pipeline/script";
 import type { Word } from "@/lib/sarvam";
 
@@ -193,5 +197,65 @@ describe("clipText", () => {
   });
   it("cuts at a word boundary when too long", () => {
     expect(clipText("one two three four", null, null, null, 10)).toBe("one two");
+  });
+});
+
+describe("selectNotes", () => {
+  const note = (id: string, userId: string, score: number | null, minute: number) => ({
+    id, userId, score, createdAt: `2026-12-27T10:${String(minute).padStart(2, "0")}:00Z`,
+  });
+  const ids = (list: { id: string }[]) => list.map((n) => n.id);
+
+  it("puts the best note first", () => {
+    expect(ids(selectNotes([note("a", "u1", 30, 1), note("b", "u2", 77, 2), note("c", "u3", 55, 3)]))).toEqual(["b", "c", "a"]);
+  });
+  it("keeps arrival order on a tie and treats an unscored note as average", () => {
+    expect(ids(selectNotes([note("a", "u1", 50, 2), note("b", "u2", null, 1), note("c", "u3", 60, 3)]))).toEqual(["c", "b", "a"]);
+  });
+  it("keeps one note from everyone before giving anyone a second", () => {
+    const notes = [note("a1", "u1", 90, 1), note("a2", "u1", 80, 2), note("a3", "u1", 70, 3), note("b1", "u2", 10, 4)];
+    expect(ids(selectNotes(notes, 2))).toEqual(["a1", "b1"]);
+    expect(ids(selectNotes(notes, 3))).toEqual(["a1", "a2", "b1"]);
+  });
+  it("caps the show at eight clips", () => {
+    const many = Array.from({ length: 20 }, (_, i) => note(`n${i}`, `u${i % 3}`, i, i));
+    expect(selectNotes(many)).toHaveLength(8);
+  });
+});
+
+describe("toJudgement", () => {
+  const answers = (noul: number, choice = "news", score = 3) => ({
+    safe: { type: "noul" as const, noul },
+    category: { type: "choice" as const, choice, confidence: 0.8, probabilities: {} },
+    newsworthy: { type: "score" as const, score, confidence: 0.8, probabilities: {} },
+  });
+  it("airs a note Prism thinks is fine and withholds one it thinks is not", () => {
+    expect(toJudgement(answers(0.79)).safeToAir).toBe(true);
+    expect(toJudgement(answers(0.36)).safeToAir).toBe(false);
+  });
+  it("maps the expected level onto 0 to 100", () => {
+    expect(toJudgement(answers(0.9, "news", 0)).score).toBe(0);
+    expect(toJudgement(answers(0.9, "news", 3.08)).score).toBe(77);
+    expect(toJudgement(answers(0.9, "news", 4)).score).toBe(100);
+  });
+  it("falls back to daily for a kind it does not know", () => {
+    expect(toJudgement(answers(0.9, "weather")).category).toBe("daily");
+  });
+});
+
+describe("personas and questions", () => {
+  it("gives friends a different voice where one exists, and the same one elsewhere", () => {
+    expect(hostVoice("friends", "te-IN")).not.toBe(hostVoice("family", "te-IN"));
+    expect(hostVoice("friends", "ta-IN")).toBe(hostVoice("family", "ta-IN"));
+    expect(hostVoice("team", "en-IN")).toBe(hostVoice("family", "en-IN"));
+  });
+  it("picks the same question for the same group and show, from the right list", () => {
+    const q = pickQuestion("friends", "g1", "2026-12-27");
+    expect(pickQuestion("friends", "g1", "2026-12-27")).toBe(q);
+    expect(QUESTIONS.friends).toContain(q);
+  });
+  it("lets the host say ordinary words and punctuation", () => {
+    const script = { greeting: "Hello: it's 10:30!", notes: [{ intro: "Here is a clip from Asha.", after: "Lovely." }], signoff: "Bye!" };
+    expect(validateScript(script, ["n1"]).ok).toBe(true);
   });
 });

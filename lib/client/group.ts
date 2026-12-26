@@ -10,7 +10,14 @@ export type Group = {
   inviteCode: string;
   cutoffTime: string;
   timeZone: string;
-  openShow: { date: string; noteCount: number; status: string; buildsLeft: number };
+  openShow: {
+    date: string;
+    noteCount: number;
+    status: string;
+    buildsLeft: number;
+    question: string;
+    withheld: number;
+  };
   latestShowDate: string | null;
   members: Member[];
 };

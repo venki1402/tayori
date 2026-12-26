@@ -83,6 +83,28 @@ try {
   check("both marked as sent", mid.members.every((m) => m.posted) && mid.openShow.noteCount === 2);
   const firstShow = mid.openShow.date;
 
+  check("home shows a question in each member's language", typeof mid.openShow.question === "string" && mid.openShow.question.length > 5 && (await ben(`/api/groups/${groupId}`)).body.openShow.question.length > 5);
+  const patch = (type) => ({ method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ type }) });
+  check("member cannot change the group type", (await ben(`/api/groups/${groupId}`, patch("friends"))).status === 403);
+  check("a bad group type is refused", (await asha(`/api/groups/${groupId}`, patch("cult"))).status === 400);
+  check("owner changes the group type", (await asha(`/api/groups/${groupId}`, patch("friends"))).status === 200 && (await asha(`/api/groups/${groupId}`)).body.type === "friends");
+
+  // A note Prism kept out: only its sender knows, and it does not air.
+  const extra = await ben(`/api/groups/${groupId}/notes`, note());
+  const benId = (await ben(`/api/groups/${groupId}`)).body.me;
+  const benNotes = await admin.from("notes").select("id").eq("group_id", groupId).eq("user_id", benId).order("created_at");
+  const withheldId = benNotes.data.at(-1).id;
+  await admin.from("notes").update({ safe_to_air: false, score: 99 }).eq("id", withheldId);
+  const benView = (await ben(`/api/groups/${groupId}`)).body.openShow;
+  const ashaView = (await asha(`/api/groups/${groupId}`)).body.openShow;
+  check("a withheld note is not counted", extra.status === 200 && benView.noteCount === 2 && ashaView.noteCount === 2);
+  check("only its sender is told", benView.withheld === 1 && ashaView.withheld === 0);
+  check("a group-mate cannot read its text", (await asha(`/api/groups/${groupId}/notes/${withheldId}/text`)).status === 404);
+  // Asha's note is made the best one, so it should lead the show.
+  const ashaId = home.body.me;
+  await admin.from("notes").update({ score: 80 }).eq("group_id", groupId).eq("user_id", ashaId);
+  await admin.from("notes").update({ score: 20 }).eq("group_id", groupId).eq("user_id", benId).neq("id", withheldId);
+
   check("member cannot close the show", (await ben(`/api/groups/${groupId}/build`, json({}))).status === 403);
   check("no show before it is built", (await asha(`/api/groups/${groupId}/show`)).body.show === null);
   const built = await asha(`/api/groups/${groupId}/build`, json({}));
@@ -91,7 +113,9 @@ try {
   const te = (await asha(`/api/groups/${groupId}/show`)).body.show;
   const en = (await ben(`/api/groups/${groupId}/show`)).body.show;
   check("Asha gets Telugu, Ben gets English", te?.lang === "te-IN" && en?.lang === "en-IN" && te.inMyLanguage && en.inMyLanguage);
-  check("show has host lines and both clips", te?.segments.filter((s) => s.type === "clip").length === 2 && te.segments[0].type === "host");
+  const clips = te?.segments.filter((s) => s.type === "clip") ?? [];
+  check("show has host lines and the two notes that may air", clips.length === 2 && te.segments[0].type === "host" && !clips.some((c) => c.noteId === withheldId));
+  check("the best note leads as the headline", clips[0]?.speaker === "Asha" && clips[0]?.headline === true && clips[1]?.headline === false);
   const media = await fetch(te.segments.find((s) => s.type === "clip").url);
   check("clip link plays", media.status === 200 && media.headers.get("content-type") === "audio/mpeg");
   check("only the owner is offered a rebuild", te.rebuildsLeft === 3 && en.rebuildsLeft === 0);

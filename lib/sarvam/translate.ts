@@ -14,7 +14,7 @@ export const TRANSLATE_MAX_CHARS = 1000;
  * Docs: https://docs.sarvam.ai/api/api-guides-tutorials/text-processing/translation.md
  */
 export async function translate(
-  opts: { text: string; from: Lang; to: Lang },
+  opts: { text: string; from: Lang; to: Lang; mode?: "formal" | "modern-colloquial" | "classic-colloquial" },
   ctx: Ctx,
 ): Promise<string> {
   const text = opts.text.trim();
@@ -35,7 +35,7 @@ export async function translate(
       source_language_code: opts.from,
       target_language_code: opts.to,
       model: MODELS.translate,
-      mode: "modern-colloquial",
+      mode: opts.mode ?? "modern-colloquial",
     }),
   }))) as { translated_text?: string };
 

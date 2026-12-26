@@ -57,7 +57,12 @@ export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]
       language,
       audio: new Uint8Array(await file.arrayBuffer()),
     });
-    return Response.json({ transcript: result.transcript, clipSec: result.clipSec, showDate });
+    return Response.json({
+      transcript: result.transcript,
+      clipSec: result.clipSec,
+      showDate,
+      aired: result.aired,
+    });
   } catch (err) {
     return errorResponse(err);
   }

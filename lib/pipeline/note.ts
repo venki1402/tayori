@@ -4,6 +4,7 @@ import { isLang, type Lang } from "@/lib/languages";
 import { chat, transcribe, type Word } from "@/lib/sarvam";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { pickSpan } from "./clip";
+import { NEUTRAL, judgeNote, type Judgement } from "./judge";
 
 const SILENCE_DB = -60;
 
@@ -37,7 +38,8 @@ function wordList(words: Word[]): string {
 
 /**
  * Everything that happens when a member sends a note:
- * convert -> store -> note row -> transcript -> gist and clip span -> clip file.
+ * convert -> store -> note row -> transcript -> gist and clip span -> Prism
+ * (safe to air, kind, newsworthiness) -> clip file.
  * Each paid step runs once; the note row records how far it got.
  * The caller has already checked that the sender belongs to the group.
  */
@@ -49,7 +51,7 @@ export async function processNote(input: {
   /** The member's speak-in language. */
   language: Lang;
   audio: Uint8Array;
-}): Promise<{ noteId: string; transcript: string; clipSec: number }> {
+}): Promise<{ noteId: string; transcript: string; clipSec: number; aired: boolean }> {
   const db = supabaseAdmin();
   const storage = db.storage.from("audio");
 
@@ -95,6 +97,18 @@ export async function processNote(input: {
       { ref: `note:${noteId}:gist` },
     );
 
+    // Prism: may it air, what kind of note is it, how newsworthy. A note is
+    // never lost because this step failed; it airs with a middle rank.
+    let judgement: Judgement = NEUTRAL;
+    try {
+      judgement = await judgeNote(
+        { gistEn: gist.gist_en, transcript: transcript.text },
+        `note:${noteId}:prism`,
+      );
+    } catch (err) {
+      console.error(`prism failed: ${err instanceof Error ? err.message : "unknown"}`);
+    }
+
     const span = pickSpan(transcript.words, gist.first_word, gist.last_word, durationSec);
     const clip = await toMp3(new Uint8Array(mp3), span);
     // A clip chosen from spoken words cannot be silent. If it is, the cut is
@@ -113,6 +127,9 @@ export async function processNote(input: {
         transcript: transcript.text,
         words: transcript.words,
         gist_en: gist.gist_en.slice(0, 300),
+        safe_to_air: judgement.safeToAir,
+        category: judgement.category,
+        score: judgement.score,
         clip_path: clipPath,
         clip_start: span.start,
         clip_end: span.end,
@@ -121,7 +138,12 @@ export async function processNote(input: {
       .eq("id", noteId);
     if (updated.error) throw new Error(`note update failed: ${updated.error.message}`);
 
-    return { noteId, transcript: transcript.text, clipSec: span.end - span.start };
+    return {
+      noteId,
+      transcript: transcript.text,
+      clipSec: span.end - span.start,
+      aired: judgement.safeToAir,
+    };
   } catch (err) {
     await db.from("notes").update({ status: "failed" }).eq("id", noteId);
     throw err;

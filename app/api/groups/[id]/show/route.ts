@@ -59,7 +59,14 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]/
         segments: variant.manifest.segments.map((s) =>
           s.type === "host"
             ? { type: "host", text: s.text, url: urlByPath.get(s.audio) }
-            : { type: "clip", noteId: s.note_id, speaker: s.speaker, seconds: s.end, url: urlByPath.get(s.audio) },
+            : {
+                type: "clip",
+                noteId: s.note_id,
+                speaker: s.speaker,
+                seconds: s.end,
+                headline: s.headline === true,
+                url: urlByPath.get(s.audio),
+              },
         ),
       },
     });

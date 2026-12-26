@@ -31,12 +31,19 @@ export function GroupHome() {
   async function send(blob: Blob): Promise<SendResult> {
     const form = new FormData();
     form.append("audio", blob);
-    const reply = await api<{ transcript: string }>(`/api/groups/${id}/notes`, {
+    const reply = await api<{ transcript: string; aired: boolean }>(`/api/groups/${id}/notes`, {
       method: "POST",
       body: form,
     });
     void load();
-    return { lines: ["Sent. This is what we heard:", reply.transcript] };
+    return {
+      lines: [
+        reply.aired
+          ? "Sent. This is what we heard:"
+          : "Received, but this note will be kept out of the show because it may not be right for the whole group. Only you can see this.",
+        reply.transcript,
+      ],
+    };
   }
 
   if (!group) return error ? <Notice>{error}</Notice> : <p>Loading…</p>;
@@ -51,7 +58,20 @@ export function GroupHome() {
         The next show is on {niceDate(group.openShow.date)} at {group.cutoffTime}.
       </p>
 
+      <div className={`${panel} p-4`}>
+        <p className="text-base">Today&apos;s question</p>
+        <p className="text-xl font-heading">{group.openShow.question}</p>
+      </div>
+
       <Recorder send={send} />
+
+      {group.openShow.withheld > 0 ? (
+        <Notice>
+          {group.openShow.withheld === 1 ? "One of your notes is" : "Some of your notes are"} being
+          kept out of the next show because it may not be right for the whole group. Only you can
+          see this.
+        </Notice>
+      ) : null}
 
       {group.latestShowDate ? (
         <Link href={`/g/${id}/play`} className={linkButton}>

@@ -18,7 +18,7 @@ const SHOW_DATE = "2026-01-01";
 const TABLES = [
   "profiles", "groups", "group_secrets", "memberships", "notes",
   "daily_prompts", "episodes", "episode_variants", "listens", "note_translations",
-  "tts_cache", "usage_log",
+  "tts_cache", "usage_log", "prompt_translations",
 ] as const;
 
 type Side = { userId: string; groupId: string; episodeId: string; noteId: string; client: SupabaseClient };
@@ -134,8 +134,24 @@ describe("a member reads only their own groups", () => {
     await must(admin.from("memberships").delete().eq("group_id", side.a.groupId).eq("user_id", side.b.userId));
   });
 
+  it("cannot read a group-mate's note that was kept out of the show", async () => {
+    const { client, groupId, userId } = side.a;
+    await must(admin.from("memberships").insert({ group_id: groupId, user_id: side.b.userId }));
+    const insert = (user: string, safe: boolean, path: string) =>
+      must(admin.from("notes").insert({
+        group_id: groupId, user_id: user, show_date: "2026-01-02", audio_path: path, safe_to_air: safe,
+      }));
+    await insert(side.b.userId, false, "theirs-withheld");
+    await insert(side.b.userId, true, "theirs-fine");
+    await insert(userId, false, "mine-withheld");
+    const seen = await must(client.from("notes").select("audio_path").eq("show_date", "2026-01-02"));
+    expect(seen.map((n) => n.audio_path).sort()).toEqual(["mine-withheld", "theirs-fine"]);
+    await must(admin.from("notes").delete().eq("group_id", groupId).eq("show_date", "2026-01-02"));
+    await must(admin.from("memberships").delete().eq("group_id", groupId).eq("user_id", side.b.userId));
+  });
+
   it("cannot read server-only tables", async () => {
-    for (const table of ["group_secrets", "tts_cache", "usage_log"] as const) {
+    for (const table of ["group_secrets", "tts_cache", "usage_log", "prompt_translations"] as const) {
       const { data, error } = await side.a.client.from(table).select("*");
       expect(error !== null || data?.length === 0, table).toBe(true);
     }

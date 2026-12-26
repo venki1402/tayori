@@ -43,8 +43,10 @@ type Raw = {
   notes?: { intro?: unknown; after?: unknown }[];
 };
 
-// Words from the instructions that must never reach the listener's ears.
-const LEAKS = /\b(n\d+|clip|recap|json|listeners understand)\b|[{}[\]:]/i;
+// Signs that the model wrote its instructions into a spoken line: a note key
+// such as n1, our internal label, or JSON punctuation. Ordinary punctuation
+// and ordinary words such as "clip" are fine.
+const LEAKS = /\bn\d+\b|\bjson\b|listeners understand|[{}[\]]/i;
 
 function part(value: unknown): string | null {
   if (typeof value !== "string") return null;

@@ -11,7 +11,7 @@ import { LANGUAGES } from "@/lib/languages";
 
 type Segment =
   | { type: "host"; text: string; url: string }
-  | { type: "clip"; noteId: string; speaker: string; seconds: number; url: string };
+  | { type: "clip"; noteId: string; speaker: string; seconds: number; headline: boolean; url: string };
 
 type Show = {
   date: string;
@@ -147,6 +147,7 @@ export function PlayScreen() {
                     <span>{s.text}</span>
                   ) : (
                     <span className="font-heading">
+                      {s.headline ? "Headline · " : ""}
                       {s.speaker} · {Math.round(s.seconds)} s
                     </span>
                   )}

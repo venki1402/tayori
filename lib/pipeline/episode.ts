@@ -1,14 +1,25 @@
 import { tone } from "@/lib/audio/ffmpeg";
 import { MAX_BUILDS_PER_SHOW, MAX_LANGS_PER_GROUP } from "@/lib/limits";
-import { HOST_VOICE, LANGUAGE_NAME_EN } from "@/lib/voices";
+import { LANGUAGE_NAME_EN } from "@/lib/voices";
 import type { Lang } from "@/lib/languages";
 import { SarvamError, chat, speak } from "@/lib/sarvam";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { PERSONAS, hostVoice, isGroupType, type GroupType } from "./persona";
 import { SCRIPT_SCHEMA, validateScript, type ScriptSegment } from "./script";
+import { selectNotes } from "./select";
 
 export type ManifestSegment =
   | { type: "host"; audio: string; text: string }
-  | { type: "clip"; note_id: string; audio: string; speaker: string; start: number; end: number };
+  | {
+      type: "clip";
+      note_id: string;
+      audio: string;
+      speaker: string;
+      start: number;
+      end: number;
+      /** The best note of the day. It airs first. */
+      headline?: boolean;
+    };
 
 export type Manifest = { episode_id: string; lang: Lang; segments: ManifestSegment[] };
 
@@ -26,6 +37,8 @@ export type NoteRow = {
   clip_start: number;
   clip_end: number;
   speaker: string;
+  /** What kind of note Prism judged it to be. */
+  category: string | null;
 };
 
 // Chosen by ear over sarvam-105b: its spoken style is more natural (D20).
@@ -33,22 +46,25 @@ const SCRIPT_MODEL = "sarvam-105b-conversations" as const;
 const SCRIPT_ATTEMPTS = 3;
 const STALE_BUILD_MS = 5 * 60 * 1000;
 
-function scriptSystem(language: string, groupName: string): string {
-  return `You are the warm, lively host of a short daily radio show for one family, "${groupName}".
-Family members sent short voice notes. For each note you speak an introduction, then the note itself is played, then you speak a short line after it.
+function scriptSystem(language: string, groupName: string, type: GroupType): string {
+  const persona = PERSONAS[type];
+  return `You are the host of a short daily radio show for ${persona.audience}, "${groupName}".
+${persona.manner}
+
+The group sent short voice notes. For each note you speak an introduction, then the note itself is played, then you speak a short line after it. The notes are given best first: the first one is today's headline.
 
 The notes can be in any Indian language or English. Whatever language a note is in, you speak ${language}.
-Write everything in ${language}, in its own script, the way a friendly radio host speaks at home: simple, spoken, affectionate, a little playful. Write names in that script too. Do not mix in words from other languages unless the family used them. No emojis, no stage directions.
+Write everything in ${language}, in its own script, the way people actually talk. Write names in that script too. Do not mix in words from other languages unless the group used them. No emojis, no stage directions.
 
 Return JSON with:
-- greeting: one short sentence that opens the show.
+- greeting: one short sentence that opens the show and makes people want to hear the headline, without giving it away.
 - notes: one entry per note, in exactly the order the notes are given, each with two spoken lines:
   - intro: one sentence said BEFORE the note plays. Say who is speaking and tease the topic. Do not give away what they say.
   - after: said AFTER the note plays. Follow the instruction given with that note.
 - signoff: one short sentence that closes the show.
 
 Rules:
-- Every line is something you say out loud to the family. Never mention note numbers, languages, instructions or anything technical.
+- Every line is something you say out loud to the group. Never mention note numbers, languages, instructions or anything technical.
 - Keep every line under 200 characters.
 - Only say things that are in the notes. Do not invent news.`;
 }
@@ -57,11 +73,14 @@ const AFTER_SAME = "React in a few warm words. The family just heard and underst
 const AFTER_OTHER =
   "The family could not understand this one. First say plainly what the person said, in at most 15 words, then add a few warm words.";
 
-function scriptUser(notes: NoteRow[], lang: Lang): string {
-  return notes
+function scriptUser(notes: NoteRow[], lang: Lang, question: string | null): string {
+  const asked = question
+    ? `The group was asked today: "${question}" If a note answers it, you may say so in passing.\n\n`
+    : "";
+  return asked + notes
     .map(
       (n, i) =>
-        `Note ${i + 1} of ${notes.length}\nSpeaker: ${n.speaker}\nSummary: ${n.gist_en}\nWhat they said: ${n.transcript}\nInstruction for "after": ${n.language === lang ? AFTER_SAME : AFTER_OTHER}`,
+        `Note ${i + 1} of ${notes.length}${i === 0 ? " (the headline)" : ""}\nSpeaker: ${n.speaker}\nKind: ${n.category ?? "daily"}\nSummary: ${n.gist_en}\nWhat they said: ${n.transcript}\nInstruction for "after": ${n.language === lang ? AFTER_SAME : AFTER_OTHER}`,
     )
     .join("\n\n");
 }
@@ -69,7 +88,7 @@ function scriptUser(notes: NoteRow[], lang: Lang): string {
 export async function writeScript(
   notes: NoteRow[],
   lang: Lang,
-  groupName: string,
+  group: { name: string; type: GroupType; question: string | null },
   episodeId: string,
   model: "sarvam-105b" | "sarvam-105b-conversations" = SCRIPT_MODEL,
 ): Promise<ScriptSegment[]> {
@@ -82,8 +101,8 @@ export async function writeScript(
     try {
       raw = await chat<unknown>(
         {
-          system: scriptSystem(LANGUAGE_NAME_EN[lang], groupName),
-          user: scriptUser(notes, lang),
+          system: scriptSystem(LANGUAGE_NAME_EN[lang], group.name, group.type),
+          user: scriptUser(notes, lang, group.question),
           schema: SCRIPT_SCHEMA,
           maxTokens: 1500,
           temperature: 0.7,
@@ -204,20 +223,40 @@ export async function buildEpisode(
     db.from("episodes").update({ ...fields, updated_at: new Date().toISOString() }).eq("id", episodeId);
 
   try {
-    const group = await db.from("groups").select("name").eq("id", groupId).single();
+    const [group, prompt] = await Promise.all([
+      db.from("groups").select("name, type").eq("id", groupId).single(),
+      db.from("daily_prompts").select("question").eq("group_id", groupId).eq("show_date", showDate).maybeSingle(),
+    ]);
     if (group.error) throw new Error(`group read failed: ${group.error.message}`);
+    const type: GroupType = isGroupType(group.data.type) ? group.data.type : "family";
+    const show = {
+      name: group.data.name as string,
+      type,
+      question: (prompt.data?.question as string | undefined) ?? null,
+    };
 
     const found = await db
       .from("notes")
-      .select("id, transcript, gist_en, language, clip_path, clip_start, clip_end, profiles(display_name)")
+      .select("id, user_id, created_at, score, category, transcript, gist_en, language, clip_path, clip_start, clip_end, profiles(display_name)")
       .eq("group_id", groupId)
       .eq("show_date", showDate)
       .eq("status", "transcribed")
       .not("clip_path", "is", null)
-      .order("created_at");
+      // Notes Prism kept out never reach the script or the manifest.
+      .or("safe_to_air.is.null,safe_to_air.eq.true");
     if (found.error) throw new Error(`notes read failed: ${found.error.message}`);
 
-    const notes: NoteRow[] = (found.data ?? []).map((n) => ({
+    // Best first, capped, with at least one note from everyone who posted.
+    const ranked = selectNotes(
+      (found.data ?? []).map((n) => ({
+        id: n.id as string,
+        userId: n.user_id as string,
+        score: n.score === null ? null : Number(n.score),
+        createdAt: n.created_at as string,
+        row: n,
+      })),
+    );
+    const notes: NoteRow[] = ranked.map(({ row: n }) => ({
       id: n.id as string,
       transcript: n.transcript as string,
       gist_en: (n.gist_en as string | null) ?? "",
@@ -226,6 +265,7 @@ export async function buildEpisode(
       clip_start: Number(n.clip_start),
       clip_end: Number(n.clip_end),
       speaker: (n.profiles as unknown as { display_name: string } | null)?.display_name ?? "Someone",
+      category: (n.category as string | null) ?? null,
     }));
 
     if (notes.length === 0) {
@@ -236,8 +276,8 @@ export async function buildEpisode(
     // One variant per listening language. They share the same member clips;
     // only the host's script and speech differ.
     for (const lang of langs) {
-      const voice = HOST_VOICE[lang];
-      const script = await writeScript(notes, lang, group.data.name as string, episodeId);
+      const voice = hostVoice(type, lang);
+      const script = await writeScript(notes, lang, show, episodeId);
 
       // One speech request per host line, three at a time. The script
       // validator has already bounded how many lines and characters there are.
@@ -254,8 +294,10 @@ export async function buildEpisode(
         if (segment.type === "host") {
           return { type: "host", audio: spoken[i]!.audioPath, text: segment.text };
         }
-        const note = notes[Number(segment.note.slice(1)) - 1]!;
+        const index = Number(segment.note.slice(1)) - 1;
+        const note = notes[index]!;
         return {
+          ...(index === 0 && notes.length > 1 ? { headline: true } : {}),
           type: "clip",
           note_id: note.id,
           audio: note.clip_path,

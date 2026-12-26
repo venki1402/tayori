@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { CapReachedError, SarvamError, chat, speak, translate } from "@/lib/sarvam";
+import { CapReachedError, SarvamError, chat, decide, speak, translate } from "@/lib/sarvam";
 import { setSpeechStore, speechHash } from "@/lib/sarvam/tts";
 import { setUsageStore } from "@/lib/sarvam/usage";
 import type { UsageRow } from "@/lib/sarvam/types";
@@ -197,5 +197,44 @@ describe("translate", () => {
   });
   it("refuses text over the 1,000 character limit", async () => {
     await expect(translate({ text: "x".repeat(1001), from: "te-IN", to: "en-IN" }, ctx)).rejects.toBeInstanceOf(SarvamError);
+  });
+});
+
+describe("decide", () => {
+  const questions = {
+    ok: { type: "noul" as const, instructions: "Fine to play?" },
+    level: { type: "score" as const, instructions: "How big?", criteria: ["small", "big"] },
+  };
+  const mock = () => ({
+    ok: { type: "noul" as const, noul: 1 },
+    level: { type: "score" as const, score: 0, confidence: 1, probabilities: {} },
+  });
+
+  it("sends only model, state and questions, and logs input tokens", async () => {
+    const fetchMock = vi.fn(async () =>
+      reply(200, {
+        answers: {
+          ok: { type: "noul", noul: 0.91 },
+          level: { type: "score", score: 0.8, confidence: 0.6, probabilities: { "0": 0.2, "1": 0.8 } },
+        },
+        usage: { input_tokens: 500, output_tokens: 0 },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    const rows = fakeUsage();
+    const answers = await decide("a note", questions, ctx, mock);
+    expect(answers.ok).toEqual({ type: "noul", noul: 0.91 });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("https://api.sarvam.ai/v2/systemone");
+    // Anything else, such as temperature, is rejected by the API with a 422.
+    expect(Object.keys(JSON.parse(init.body as string))).toEqual(["model", "state", "questions"]);
+    expect(rows).toEqual([
+      { api: "prism", model: "sarvam-prism", units: 500, unit: "token", cost_inr: 0.002, ref: "test:1" },
+    ]);
+  });
+  it("fails when a question comes back unanswered", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => reply(200, { answers: { ok: { type: "noul", noul: 0.9 } } })));
+    fakeUsage();
+    await expect(decide("a note", questions, ctx, mock)).rejects.toBeInstanceOf(SarvamError);
   });
 });

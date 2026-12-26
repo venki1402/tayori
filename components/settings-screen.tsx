@@ -7,6 +7,7 @@ import { SetupForm } from "@/components/setup-form";
 import { Button } from "@/components/ui/button";
 import { Notice, bigButton, linkButton, panel } from "@/components/ui/field";
 import { api, type Me } from "@/lib/client/api";
+import { inputClass, Field } from "@/components/ui/field";
 import type { Group } from "@/lib/client/group";
 import { LANGUAGES } from "@/lib/languages";
 
@@ -38,6 +39,20 @@ export function SettingsScreen() {
 
   const link = `${window.location.origin}/join/${group.inviteCode}`;
   const langName = (code: string) => LANGUAGES.find((l) => l.code === code)?.name ?? code;
+
+  async function changeType(type: string) {
+    setError(null);
+    try {
+      await api(`/api/groups/${id}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ type }),
+      });
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not change the group.");
+    }
+  }
 
   async function copy() {
     try {
@@ -77,6 +92,18 @@ export function SettingsScreen() {
           The show is made every day at {group.cutoffTime}, in up to 3 listening languages.
         </p>
       </section>
+
+      {group.role === "owner" ? (
+        <section>
+          <Field label="What kind of group is this? It sets how the host talks.">
+            <select value={group.type} onChange={(e) => changeType(e.target.value)} className={inputClass}>
+              <option value="family">Family</option>
+              <option value="friends">Friends</option>
+              <option value="team">Team</option>
+            </select>
+          </Field>
+        </section>
+      ) : null}
 
       <section className="flex flex-col gap-3">
         <p className="text-xl font-heading">You</p>
