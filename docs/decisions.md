@@ -161,5 +161,5 @@ Entries marked OPEN are waiting on an answer and must not be built on.
   Seen live: one of three scripts failed validation, so the retry is needed.
 - Mock speech is stored under a different cache key from real speech, so a
   mock run can never put a tone into a real show.
-- Host voice: OPEN. `kavitha_te_conversation` is the placeholder until the
-  developer picks from the audition.
+- Host voice for Telugu: `kavitha_te_conversation`, picked by the developer
+  from an audition of three (Kavitha, Pooja, Charan).
