@@ -26,7 +26,9 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]/
         .select("id, show_date, build_count, episode_variants(language, manifest)")
         .eq("group_id", id)
         .eq("status", "ready")
-        .order("show_date", { ascending: false })
+        // Most recently built, not highest date: the two differ when a
+        // group's cut-off time has just been changed.
+        .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
       session.db.from("profiles").select("listen_lang").eq("id", session.userId).single(),

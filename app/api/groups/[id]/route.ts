@@ -41,7 +41,9 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
         .select("show_date")
         .eq("group_id", id)
         .eq("status", "ready")
-        .order("show_date", { ascending: false })
+        // Most recently built, not highest date: the two differ when a
+        // group's cut-off time has just been changed.
+        .order("updated_at", { ascending: false })
         .limit(1)
         .maybeSingle(),
       session.db
