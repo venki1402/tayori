@@ -219,3 +219,34 @@ Entries marked OPEN are waiting on an answer and must not be built on.
   small sample, not a guarantee.
 - Side effect: reaction and next introduction are one spoken line, so a
   show of N notes makes N + 1 speech requests per language, not about 2N.
+
+## D23. Phase 2 choices (26 Dec 2026)
+
+- Session: the browser keeps the Supabase session and sends its token as a
+  header; every endpoint verifies it. Rejected: cookie sessions with
+  middleware, which the app does not need because no page is rendered per
+  user on the server.
+- Reads go through a Supabase client acting as the member, so row-level
+  security decides what they see. Writes use the secret key after the route
+  has checked membership or ownership. Storage links are signed by the
+  server, only for files named in a manifest the member could read.
+- Joining by invite link needs nothing. Creating a group needs the creation
+  code (the `DEMO_PASSCODE` variable), at most 3 groups per person.
+- All 11 languages are offered. A show is made in its members' listening
+  languages, most common first, at most 3. Nine host voices were picked from
+  the docs and have not been judged by ear.
+- Show dates: a show is named after the date of its cut-off. A note goes to
+  the earliest show not yet built, so a note sent after the owner closes
+  early lands in the next show.
+- Scheduler: `pg_cron` runs every 5 minutes and posts to
+  `/api/cron/build-due` through `pg_net`. The app address and secret live in
+  Supabase Vault, not in the migration. The endpoint answers at once and
+  builds afterwards (`after()`), at most 3 shows per run; anything missed is
+  found by the next run. A failed scheduled build is retried once.
+- Speech requests go out three at a time.
+- Clip text: only the words heard in the clip are translated, on demand,
+  with Mayura in `modern-colloquial` mode, cached in `note_translations`.
+  Seen live: that mode keeps common English words in Latin script inside
+  Indian-language text.
+- The phase 1 demo group, its notes and its three placeholder accounts were
+  deleted.

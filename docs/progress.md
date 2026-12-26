@@ -1,6 +1,6 @@
 # Progress
 
-Updated 26 Dec 2026, phase 1 built; waiting on the live phone test.
+Updated 26 Dec 2026, phase 2 built; waiting on three settings and a two-phone test.
 
 ## Done
 
@@ -22,8 +22,8 @@ Updated 26 Dec 2026, phase 1 built; waiting on the live phone test.
 | Phase | Scope | Status |
 | --- | --- | --- |
 | 0. Foundations | Next.js app, Supabase project, palette, Sarvam wrapper with mock mode and usage log, one live transcription | Done. Deployed at tayori.venki.tech; one live transcription made |
-| 1. Thin slice | One hard-coded group, one language, record to episode | Built. Verified end to end in mock mode; chat and speech verified live with text. Not yet verified: a real recording through to a played episode |
-| 2. Groups and languages | Sign-in, invites, per-language variants, cut-off schedule | Not started |
+| 1. Thin slice | One hard-coded group, one language, record to episode | Done. Recorded on two phones and played, in Telugu and English |
+| 2. Groups and languages | Sign-in, invites, per-language variants, cut-off schedule, clip translation | Built and deployed. Verified end to end in mock mode only. Blocked on anonymous sign-in and CRON_SECRET |
 | 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Not started |
 | 4. Engagement | Give-to-get, call-ins, streak, who we missed, clip transcripts, weekly special | Not started |
 | 5. Teams and polish | Team preset, Slack summary, MP3, interface languages, error states | Not started |
@@ -31,12 +31,17 @@ Updated 26 Dec 2026, phase 1 built; waiting on the live phone test.
 
 ## Next
 
-1. Developer rebuilds today's show (about ₹4, 1 rebuild left) or waits for
-   tomorrow's, and listens to both languages with the new script shape.
-2. Developer records a new note to hear whether clips now end on a sentence.
-3. Phase 2 plan.
-4. Still open: API data retention on the Sarvam dashboard (try Organisation
-   -> Policy).
+1. Developer turns on anonymous sign-ins in Supabase.
+2. Developer adds `CRON_SECRET` to Vercel (same value as `.env.local`) and
+   redeploys.
+3. Two-phone test: create a group, invite the second phone with a different
+   listening language, both record, owner closes the show, each plays it,
+   tap "Read what X said".
+4. Schedule test: let the 06:00 show build itself, or move a test group's
+   cut-off a few minutes ahead.
+5. Developer listens to the nine new host voices.
+6. Phase 3 plan.
+7. Still open: API data retention on the Sarvam dashboard.
 
 ## Known problems and things not verified
 
@@ -87,7 +92,18 @@ Updated 26 Dec 2026, phase 1 built; waiting on the live phone test.
 - Not verified end to end: the new script shape, the recap rule and the
   sentence-end clips inside a real build. Scripts were checked live as text
   (6 of 6 valid); no speech was generated from them.
-- Spend so far: ₹7.73.
+- Phase 2, verified by running: 63 unit tests, 6 row-level security tests
+  (now including clip translations), lint, typecheck, build, and
+  `scripts/e2e-mock.mjs` (40 checks: sign-in, profile, create, invite, join,
+  an outsider refused everywhere, notes, close, a show per language, clip
+  text, late note to the next show, remake, scheduled build). Live, text
+  only: Mayura into 9 languages and back from Telugu, one Bulbul line in
+  each of 9 languages.
+- Phase 2, not verified: any screen in a browser; anonymous sign-in (it is
+  switched off on the project); a live build in a third language; the
+  scheduler building a real show (it fires and reaches the app, which
+  answers 401 until `CRON_SECRET` is set on Vercel).
+- Spend so far: ₹10.13.
 
 ## Corrections to CLAUDE.md facts
 

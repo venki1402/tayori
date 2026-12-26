@@ -1,74 +1,115 @@
 # Architecture
 
-How the system works now. Updated during phase 1 (26 Dec 2026).
+How the system works now. Updated at the end of phase 2 (26 Dec 2026).
 
-## What exists
-
-Two screens and five endpoints, for one seeded group in two languages
-(Telugu and English). There is no sign-in; every endpoint except health needs the
-`DEMO_PASSCODE` header.
+## The shape
 
 ```
-/        components/home-screen.tsx   pick your name, record, see who has sent
-/play    components/play-screen.tsx   close today's show, then play it
+Browser                         Vercel (Next.js)                 Supabase            Sarvam
+-------                         ----------------                 --------            ------
+Supabase session in             app/api/**/route.ts              Auth (anonymous)
+localStorage                      lib/server/auth.ts  ---------> verifies the token
+   |  Authorization: Bearer       reads as the member ---------> Postgres + row-level security
+   +----------------------------> writes with secret key ------> Postgres, Storage
+                                  lib/pipeline/*
+                                  lib/sarvam/*  ---------------------------------> api.sarvam.ai
+                                                                 pg_cron every 5 min
+                                  /api/cron/build-due <--------- pg_net POST (secret from Vault)
 ```
 
-### When a note is sent: `POST /api/notes`
+## Screens
 
-```
-app/api/notes/route.ts      passcode, size, 10 notes per member per day
-lib/pipeline/note.ts        processNote()
-  1. check the sender is a member of the group
-  2. lib/audio/ffmpeg.ts    convert to mono MP3, refuse over 30 s
-  3. Storage                notes/<id>.mp3
-  4. notes row              status "uploaded"
-  5. lib/sarvam transcribe  Saaras, the language the member picked, word times
-  6. lib/sarvam chat        105B: English gist + first and last word of the clip
-  7. lib/pipeline/clip.ts   pickSpan(): 4 to 12 seconds, ending on a sentence
-  8. ffmpeg cuts the clip   with a fade; refused if it measures as silent
-                            Storage clips/<id>.mp3
-  9. notes row              transcript, words, gist, clip, status "transcribed"
-     any failure after 4    status "failed"
-```
-
-### When the show is closed: `POST /api/episodes/build`
-
-```
-lib/pipeline/episode.ts     buildEpisode(group, date, language, { force })
-  1. insert episodes row (unique on group + date). If it exists:
-       building and recent -> stop      ready and not forced -> return it
-       4 builds used -> stop            otherwise claim it by bumping build_count
-  2. no usable notes -> status "empty"
-  for each language (Telugu, English):
-  3. lib/sarvam chat        105B (conversations) writes greeting, an intro and
-                            a line-after for each note, and a sign-off
-     lib/pipeline/script.ts validateScript() checks them and lays out the
-                            airing order; up to 3 attempts
-  4. lib/sarvam speak       Bulbul per host line; tts_cache checked first
-  5. episode_variants row   the manifest for that language
-  then episodes status "ready"
-     any failure            status "failed"
-```
-
-### When someone listens: `GET /api/episodes/today`
-
-Reads the manifest, swaps each storage path for a one-hour signed link, and
-returns the segments. The player uses one audio element and moves to the
-next segment when the current one ends.
-
-`GET /api/group` lists members and who has posted. `GET /api/health`
-reports the ffmpeg version and whether mock mode is on.
-
-### Idempotency
-
-| Step | Key | What stops a second payment |
+| Route | Component | Primary action |
 | --- | --- | --- |
-| Build | `episodes (group_id, show_date)` unique | A ready show is returned, not rebuilt |
-| Rebuild | `build_count` compare-and-set | Only one caller claims; 4 per show |
-| Host speech | `tts_cache.content_hash` | Same model, language, voice, text |
+| `/` | `groups-screen` | Open a group, or create one |
+| `/new` | `new-group-screen` | Create group (needs the creation code) |
+| `/join/<invite code>` | `join-screen` | Continue, then name and languages |
+| `/g/<id>` | `group-home` | Record a note |
+| `/g/<id>/play` | `play-screen` | Play the latest show; owner can close the next one |
+| `/g/<id>/settings` | `settings-screen` | Copy invite link |
 
-A note is not idempotent yet: sending the same recording twice makes two
-notes. The cap of 10 per member per day bounds it.
+## Who you are
+
+A new visitor gets an anonymous Supabase account the moment they continue
+from an invite link or start creating a group. No email, no password; it
+lives in that browser. `lib/client/api.ts` attaches the session token to
+every request. `lib/server/auth.ts` `requireUser()` asks Supabase Auth
+whether the token is real and returns a database client that acts as that
+user.
+
+## Endpoints
+
+| Endpoint | Who | What |
+| --- | --- | --- |
+| `GET /api/health` | anyone | ffmpeg version, mock or live |
+| `GET /api/invites/<code>` | anyone with the code | Group name and inviter |
+| `GET /api/me` | signed in | My profile and groups |
+| `POST /api/profile` | signed in | My name and two languages |
+| `POST /api/groups` | signed in + creation code | Create a group |
+| `POST /api/groups/join` | signed in + invite code | Join |
+| `GET /api/groups/<id>` | member | Members, who has sent, show status |
+| `POST /api/groups/<id>/notes` | member | Send a note |
+| `POST /api/groups/<id>/build` | owner | Close the open show now, or remake one |
+| `GET /api/groups/<id>/show` | member | Latest show in my listening language |
+| `GET /api/groups/<id>/notes/<note>/text` | member | Clip text in my language |
+| `POST /api/cron/build-due` | `CRON_SECRET` | Build shows whose cut-off passed |
+
+## A note, end to end: `POST /api/groups/<id>/notes`
+
+```
+requireUser, membership check            401 / 404
+size check, 10 notes per member per show 413 / 429
+which show?  lib/server/group.ts         the earliest show not yet built
+lib/pipeline/note.ts  processNote()
+  1. lib/audio/ffmpeg.ts    convert to mono MP3, refuse over 30 s
+  2. Storage                notes/<id>.mp3
+  3. notes row              status "uploaded"
+  4. lib/sarvam transcribe  Saaras, the member's speak-in language, word times
+  5. lib/sarvam chat        105B: English gist + first and last word of the clip
+  6. lib/pipeline/clip.ts   pickSpan(): 4 to 12 seconds, ending on a sentence
+  7. ffmpeg cuts the clip   with a fade; refused if it measures as silent
+  8. notes row              transcript, words, gist, clip, status "transcribed"
+     any failure after 3    status "failed"
+```
+
+## A show: `lib/pipeline/episode.ts` `buildEpisode()`
+
+Called by the owner's button and by the schedule. Same function.
+
+```
+1. insert episodes row (unique on group + show date). If it exists:
+     building and recent -> stop      ready and not forced -> return it
+     4 builds used -> stop            otherwise claim it by bumping build_count
+2. no usable notes -> status "empty"
+3. languages = members' listening languages, most common first, at most 3
+   for each language:
+     lib/sarvam chat        105B (conversations) writes a greeting, an intro
+                            and a line-after per note, and a sign-off. A note
+                            in another language gets a recap in its line-after
+     lib/pipeline/script.ts checks every part and lays out the airing order;
+                            up to 3 attempts
+     lib/sarvam speak       Bulbul per host line, three at a time;
+                            tts_cache checked first
+     episode_variants row   the manifest for that language
+4. episodes status "ready"; any failure -> "failed"
+```
+
+## Show dates and the schedule
+
+A show is named after the date of its cut-off (default 06:00 Asia/Kolkata).
+`lib/pipeline/dates.ts` works out which show a note belongs to;
+`lib/pipeline/due.ts` works out which shows the schedule should build.
+`pg_cron` calls `private.call_build_due()` every 5 minutes, which posts to
+`/api/cron/build-due`. The endpoint answers immediately and builds up to 3
+shows afterwards.
+
+## Listening
+
+`GET /api/groups/<id>/show` reads the latest ready episode and its variants
+as the member, picks the member's listening language, and swaps each storage
+path for a one-hour signed link. The player uses one audio element and moves
+to the next segment when the current one ends. "Read what X said" fetches
+the clip's words, translated by Mayura if the note is in another language.
 
 ## The Sarvam wrapper (`lib/sarvam/`)
 
@@ -76,25 +117,38 @@ The only code that talks to Sarvam.
 
 | File | Job |
 | --- | --- |
-| `index.ts` | Public surface: `transcribe`, `chat`, `speak`, `isMock`, the error classes |
+| `index.ts` | Public surface: `transcribe`, `chat`, `speak`, `translate`, `isMock`, errors |
 | `mode.ts` | Mock unless `SARVAM_MOCK=0` |
-| `http.ts` | The single `fetch` to `api.sarvam.ai`. Adds the key, retries a 429 at most twice, never retries a 402 |
-| `usage.ts` | Daily cap check before a call, `usage_log` row after it. The day resets at midnight in India |
+| `http.ts` | The single `fetch`. Adds the key, retries a 429 at most twice, never a 402 |
+| `usage.ts` | Daily cap check before a call, `usage_log` row after it |
 | `pricing.ts` | Model IDs and prices |
-| `stt.ts` | Saaras request and response mapping |
-| `chat.ts` | Sarvam 105B with a JSON schema answer, reasoning off, `max_tokens` always set |
-| `tts.ts` | Bulbul, with the speech cache in front of it |
+| `stt.ts` | Saaras |
+| `chat.ts` | Sarvam 105B, JSON schema answer, reasoning off, `max_tokens` always set |
+| `tts.ts` | Bulbul, with the speech cache in front |
+| `translate.ts` | Mayura |
 | `mock.ts` | Fixtures |
 
-`decide` (Prism) and `translate` (Mayura) are not written yet. Each is
-added in the phase that first needs it. In mock mode `chat` returns a
-fixture supplied by the caller and `speak` stores a short tone.
+`decide` (Prism) is not written yet; it arrives in phase 3.
+
+## Idempotency
+
+| Step | Key | What stops a second payment |
+| --- | --- | --- |
+| Build | `episodes (group_id, show_date)` unique | A ready show is returned, not rebuilt |
+| Rebuild | `build_count` compare-and-set | Only one caller claims; 4 per show |
+| Scheduled build | same row | A second cron run finds the episode and skips it |
+| Host speech | `tts_cache.content_hash` | Same model, language, voice, text |
+| Clip text | `note_translations (note_id, language)` | Read before translating |
+
+A note is not idempotent: sending the same recording twice makes two notes.
+The cap of 10 per member per show bounds it.
 
 ## Database
 
 Schema lives in `supabase/migrations/`. Tables: `profiles`, `groups`,
-`group_secrets`, `memberships`, `notes`, `daily_prompts`, `episodes`,
-`episode_variants`, `listens`, `tts_cache`, `usage_log`.
+`group_secrets`, `memberships`, `notes`, `note_translations`,
+`daily_prompts`, `episodes`, `episode_variants`, `listens`, `tts_cache`,
+`usage_log`.
 
 - Row-level security is on for every table.
 - Signed-in members can only select, and only rows of groups they belong
@@ -107,26 +161,26 @@ Schema lives in `supabase/migrations/`. Tables: `profiles`, `groups`,
 
 Not used yet: `daily_prompts`, `listens`, `group_secrets`.
 
-Local runs use the same Supabase project as production (there is no local
-database). `node scripts/reset-today.mjs` removes today's demo notes and
-show after a local mock run; `node scripts/seed-demo.mjs` creates the demo
-group.
+There is no local database. Local runs and `scripts/e2e-mock.mjs` use the
+real project; the script deletes what it creates.
 
 ## Where each secret lives
 
 | Variable | Local | Production | Reaches the browser |
 | --- | --- | --- | --- |
 | `SARVAM_API_KEY` | `.env.local` | Vercel env | No |
-| `SARVAM_MOCK` | `.env.local` (`1`) | Vercel env (`0` for live) | No |
+| `SARVAM_MOCK` | `.env.local` (`1`) | Vercel env (`0`) | No |
 | `SARVAM_DAILY_CAP_INR` | `.env.local` | Vercel env | No |
 | `NEXT_PUBLIC_SUPABASE_URL` | `.env.local` | Vercel env | Yes, by design |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | `.env.local` | Vercel env | Yes, by design |
 | `SUPABASE_SECRET_KEY` | `.env.local` | Vercel env | No |
-| `DEMO_PASSCODE` | `.env.local` | Vercel env | Typed by the visitor |
+| `DEMO_PASSCODE` (the creation code) | `.env.local` | Vercel env | Typed by whoever creates a group |
+| `CRON_SECRET` | `.env.local` | Vercel env, and Supabase Vault as `cron_secret` | No |
 | `SUPABASE_DB_PASSWORD` | `.env.local` | Nowhere | No. Only the CLI uses it |
-| `CRON_SECRET` | `.env.local` | Vercel env (from phase 2) | No |
+
+The app's public address is also in Vault, as `app_url`.
 
 ## Not built yet
 
-Sign-in, real groups and invites, more than one language, Prism scoring,
-the scheduler, clip translation.
+Prism scoring and safe-to-air, group-type personas, question of the day,
+give-to-get, streaks, Slack, MP3 export.

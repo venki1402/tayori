@@ -97,6 +97,9 @@ security), pnpm.
 - `pnpm test`: unit tests. Never reach Sarvam; `fetch` is replaced.
 - `pnpm test:rls`: row-level security test. Runs against the real Supabase
   project with throwaway users and cleans up after itself.
+- `node scripts/e2e-mock.mjs http://localhost:3111 <recording.webm>`: the
+  whole group flow over HTTP against a local server started with
+  `SARVAM_MOCK=1 pnpm start -p 3111`. Refuses to run against a live server.
 - `pnpm lint` and `pnpm typecheck`.
 - `pnpm build`, then `pnpm start` to run the production build locally.
 - Migrate: write SQL in a new file under `supabase/migrations/`
