@@ -3,7 +3,7 @@ import { MAX_UPLOAD_BYTES } from "@/lib/audio/ffmpeg";
 import { isLang } from "@/lib/languages";
 import { MAX_NOTES_PER_MEMBER_PER_SHOW } from "@/lib/limits";
 import { processNote } from "@/lib/pipeline/note";
-import { membership, requireUser } from "@/lib/server/auth";
+import { isUuid, membership, requireUser } from "@/lib/server/auth";
 import { currentOpenShow } from "@/lib/server/group";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -27,6 +27,18 @@ export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]
     const file = form.get("audio");
     if (!(file instanceof Blob) || file.size === 0) {
       return Response.json({ error: "No audio received" }, { status: 400 });
+    }
+
+    // A call-in: the clip being answered must be one this member can see,
+    // in this group. Read as the member, so row-level security decides.
+    const replyTo = form.get("replyTo");
+    let replyToNoteId: string | null = null;
+    if (typeof replyTo === "string" && replyTo) {
+      const original = isUuid(replyTo)
+        ? await session.db.from("notes").select("id").eq("id", replyTo).eq("group_id", id).maybeSingle()
+        : { data: null };
+      if (!original.data) return Response.json({ error: "That clip cannot be replied to" }, { status: 400 });
+      replyToNoteId = replyTo;
     }
 
     const db = supabaseAdmin();
@@ -57,6 +69,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]
       userId: session.userId,
       showDate,
       language,
+      replyToNoteId,
       audio: new Uint8Array(await file.arrayBuffer()),
     });
     return Response.json({

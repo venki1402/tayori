@@ -8,6 +8,9 @@ export type Group = {
   role: "owner" | "member";
   me: string;
   inviteCode: string;
+  giveToGet: boolean;
+  streak: number;
+  missedMentionPaused: boolean;
   cutoffTime: string;
   timeZone: string;
   openShow: {

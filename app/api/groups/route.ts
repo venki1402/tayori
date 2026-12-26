@@ -49,7 +49,8 @@ export async function POST(request: Request) {
 
     const group = await db
       .from("groups")
-      .insert({ name, type, created_by: session.userId })
+      // Give-to-get suits family and friends; a team starts with it off.
+      .insert({ name, type, created_by: session.userId, give_to_get: type !== "team" })
       .select("id")
       .single();
     if (group.error) throw new Error(`group insert failed: ${group.error.message}`);

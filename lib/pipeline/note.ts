@@ -60,6 +60,8 @@ export async function processNote(input: {
   showDate: string;
   /** The member's speak-in language. */
   language: Lang;
+  /** Set when this note is a voice reply to an earlier clip. */
+  replyToNoteId?: string | null;
   audio: Uint8Array;
 }): Promise<NoteResult> {
   const db = supabaseAdmin();
@@ -90,6 +92,7 @@ export async function processNote(input: {
         show_date: input.showDate,
         audio_path: audioPath,
         duration_sec: durationSec,
+        reply_to_note_id: input.replyToNoteId ?? null,
         status: "uploaded",
       });
       if (inserted.error) throw new Error(`note insert failed: ${inserted.error.message}`);

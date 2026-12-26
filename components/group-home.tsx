@@ -53,6 +53,11 @@ export function GroupHome() {
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-4xl">{group.name}</h1>
+      {group.streak > 0 ? (
+        <p className="text-xl font-heading">
+          {group.streak === 1 ? "1 day" : `${group.streak} days`} in a row
+        </p>
+      ) : null}
       <p>
         {mine?.posted ? "Your note is in. " : ""}
         The next show is on {niceDate(group.openShow.date)} at {group.cutoffTime}.

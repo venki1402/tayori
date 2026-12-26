@@ -1,5 +1,6 @@
 import { errorResponse } from "@/lib/api-errors";
 import { MAX_BUILDS_PER_SHOW } from "@/lib/limits";
+import { isUnlocked } from "@/lib/pipeline/engagement";
 import type { Manifest } from "@/lib/pipeline/episode";
 import { membership, requireUser } from "@/lib/server/auth";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -23,7 +24,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]/
     const [episode, profile] = await Promise.all([
       session.db
         .from("episodes")
-        .select("id, show_date, build_count, episode_variants(language, manifest)")
+        .select("id, show_date, build_count, created_at, streak, episode_variants(language, manifest)")
         .eq("group_id", id)
         .eq("status", "ready")
         // Most recently built, not highest date: the two differ when a
@@ -34,6 +35,32 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]/
       session.db.from("profiles").select("listen_lang").eq("id", session.userId).single(),
     ]);
     if (!episode.data) return Response.json({ show: null });
+
+    // Give-to-get. Checked here, on the server, before any audio link is
+    // made: a locked member receives no manifest at all.
+    const admin = supabaseAdmin();
+    const [group, joined, gave] = await Promise.all([
+      admin.from("groups").select("give_to_get").eq("id", id).single(),
+      admin.from("memberships").select("joined_at").eq("group_id", id).eq("user_id", session.userId).single(),
+      // Any note for this show or a later one, including one that was
+      // withheld or later removed.
+      admin
+        .from("notes")
+        .select("id", { count: "exact", head: true })
+        .eq("group_id", id)
+        .eq("user_id", session.userId)
+        .gte("show_date", episode.data.show_date as string)
+        .in("status", ["transcribed", "removed"]),
+    ]);
+    const unlocked = isUnlocked({
+      giveToGet: group.data?.give_to_get !== false,
+      joinedAt: (joined.data?.joined_at as string) ?? new Date().toISOString(),
+      builtAt: episode.data.created_at as string,
+      gaveSince: (gave.count ?? 0) > 0,
+    });
+    if (!unlocked) {
+      return Response.json({ show: { date: episode.data.show_date, locked: true } });
+    }
 
     const variants = episode.data.episode_variants as unknown as { language: string; manifest: Manifest }[];
     const wanted = profile.data?.listen_lang as string | undefined;
@@ -50,6 +77,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]/
     return Response.json({
       show: {
         date: episode.data.show_date,
+        locked: false,
+        streak: Number(episode.data.streak),
         lang: variant.language,
         inMyLanguage: variant.language === wanted,
         rebuildsLeft:

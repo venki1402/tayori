@@ -40,13 +40,13 @@ export function SettingsScreen() {
   const link = `${window.location.origin}/join/${group.inviteCode}`;
   const langName = (code: string) => LANGUAGES.find((l) => l.code === code)?.name ?? code;
 
-  async function changeType(type: string) {
+  async function patch(path: string, body: unknown) {
     setError(null);
     try {
-      await api(`/api/groups/${id}`, {
+      await api(path, {
         method: "PATCH",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ type }),
+        body: JSON.stringify(body),
       });
       await load();
     } catch (err) {
@@ -96,14 +96,35 @@ export function SettingsScreen() {
       {group.role === "owner" ? (
         <section>
           <Field label="What kind of group is this? It sets how the host talks.">
-            <select value={group.type} onChange={(e) => changeType(e.target.value)} className={inputClass}>
+            <select value={group.type} onChange={(e) => patch(`/api/groups/${id}`, { type: e.target.value })} className={inputClass}>
               <option value="family">Family</option>
               <option value="friends">Friends</option>
               <option value="team">Team</option>
             </select>
           </Field>
+          <label className="mt-4 flex min-h-12 items-center gap-3">
+            <input
+              type="checkbox"
+              className="size-6"
+              checked={group.giveToGet}
+              onChange={(e) => patch(`/api/groups/${id}`, { giveToGet: e.target.checked })}
+            />
+            <span>Give a note to get the show</span>
+          </label>
         </section>
       ) : null}
+
+      <section>
+        <label className="flex min-h-12 items-center gap-3">
+          <input
+            type="checkbox"
+            className="size-6"
+            checked={!group.missedMentionPaused}
+            onChange={(e) => patch(`/api/groups/${id}/me`, { missedMentionPaused: !e.target.checked })}
+          />
+          <span>The host may say I was missed when I skip a day</span>
+        </label>
+      </section>
 
       <section className="flex flex-col gap-3">
         <p className="text-xl font-heading">You</p>

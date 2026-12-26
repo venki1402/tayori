@@ -76,11 +76,16 @@ try {
   check("joining twice is harmless", (await ben("/api/groups/join", json({ code }))).status === 200);
   check("two members now", (await ben(`/api/groups/${groupId}`)).body.members.length === 2);
 
+  // Cara joins before the show but will not send a note for it.
+  const cara = await member("d");
+  await cara("/api/profile", json({ name: "Cara", speakLang: "hi-IN", listenLang: "en-IN" }));
+  check("a third member joins", (await cara("/api/groups/join", json({ code }))).status === 200);
+
   const n1 = await asha(`/api/groups/${groupId}/notes`, note());
   const n2 = await ben(`/api/groups/${groupId}/notes`, note());
   check("both notes accepted", n1.status === 200 && n2.status === 200, `${n1.status} ${n2.status} ${n1.body.error ?? ""}`);
   const mid = (await asha(`/api/groups/${groupId}`)).body;
-  check("both marked as sent", mid.members.every((m) => m.posted) && mid.openShow.noteCount === 2);
+  check("the two who sent are marked as sent", mid.members.filter((m) => m.posted).length === 2 && mid.openShow.noteCount === 2);
   const firstShow = mid.openShow.date;
 
   check("home shows a question in each member's language", typeof mid.openShow.question === "string" && mid.openShow.question.length > 5 && (await ben(`/api/groups/${groupId}`)).body.openShow.question.length > 5);
@@ -136,6 +141,37 @@ try {
   check("a late note goes to the next show", n3.status === 200 && n3.body.showDate > firstShow, `${firstShow} -> ${n3.body.showDate}`);
   const after = (await asha(`/api/groups/${groupId}`)).body;
   check("next show is open with one note", after.openShow.date === n3.body.showDate && after.openShow.noteCount === 1 && after.latestShowDate === firstShow);
+
+  // Give-to-get: Cara sent nothing for the first show.
+  const patchGroup = (who, body) => who(`/api/groups/${groupId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const locked = (await cara(`/api/groups/${groupId}/show`)).body.show;
+  check("the show is locked for someone who gave nothing, with no audio", locked?.locked === true && locked.segments === undefined);
+  check("a member cannot switch give-to-get off", (await patchGroup(cara, { giveToGet: false })).status === 403);
+  await patchGroup(asha, { giveToGet: false });
+  check("it opens when the owner switches give-to-get off", (await cara(`/api/groups/${groupId}/show`)).body.show?.locked === false);
+  await patchGroup(asha, { giveToGet: true });
+  check("and locks again when it is switched back on", (await cara(`/api/groups/${groupId}/show`)).body.show?.locked === true);
+  const dan = await member("e");
+  await dan("/api/profile", json({ name: "Dan", speakLang: "en-IN", listenLang: "en-IN" }));
+  await dan("/api/groups/join", json({ code }));
+  check("someone who joined after the show was built can hear it", (await dan(`/api/groups/${groupId}/show`)).body.show?.locked === false);
+  check("sending a note unlocks it", (await cara(`/api/groups/${groupId}/notes`, note())).status === 200 && (await cara(`/api/groups/${groupId}/show`)).body.show?.locked === false);
+
+  // Streak: 2 of 3 members gave to the first show.
+  const counts = (await admin.from("episodes").select("streak, contributor_count, member_count").eq("group_id", groupId).eq("show_date", firstShow).single()).data;
+  check("the first show starts a streak of 1", counts.streak === 1 && counts.contributor_count === 2 && counts.member_count === 3 && (await asha(`/api/groups/${groupId}`)).body.streak === 1, JSON.stringify(counts));
+
+  // Who we missed: a member can switch it off for themselves.
+  const pause = await cara(`/api/groups/${groupId}/me`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ missedMentionPaused: true }) });
+  check("a member can stop the host naming them", pause.status === 200 && (await cara(`/api/groups/${groupId}`)).body.missedMentionPaused === true && (await asha(`/api/groups/${groupId}`)).body.missedMentionPaused === false);
+
+  // Call-in: Ben answers Asha's clip by voice.
+  const replyForm = (to) => { const f = new FormData(); f.append("audio", audio, "note.webm"); f.append("replyTo", to); return { method: "POST", body: f }; };
+  const reply = await ben(`/api/groups/${groupId}/notes`, replyForm(ashaClip.noteId));
+  const replyRows = await admin.from("notes").select("reply_to_note_id, show_date").eq("group_id", groupId).eq("reply_to_note_id", ashaClip.noteId);
+  check("a voice reply is stored against the clip and goes in the next show", reply.status === 200 && replyRows.data?.length === 1 && replyRows.data[0].show_date === n3.body.showDate);
+  check("a reply to something that is not a clip here is refused", (await ben(`/api/groups/${groupId}/notes`, replyForm(crypto.randomUUID()))).status === 400 && (await ben(`/api/groups/${groupId}/notes`, replyForm("nonsense"))).status === 400);
+
   const rebuilt = await asha(`/api/groups/${groupId}/build`, json({ date: firstShow }));
   check("owner can remake the first show", rebuilt.body.status === "ready" && rebuilt.body.reused === false);
 

@@ -1,5 +1,6 @@
 import { errorResponse } from "@/lib/api-errors";
 import { MAX_BUILDS_PER_SHOW } from "@/lib/limits";
+import { addDays } from "@/lib/pipeline/dates";
 import { currentOpenShow } from "@/lib/server/group";
 import { membership, requireUser } from "@/lib/server/auth";
 import { isGroupType } from "@/lib/pipeline/persona";
@@ -18,19 +19,19 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
     // Everything below is read as the member, so row-level security decides.
     const group = await session.db
       .from("groups")
-      .select("id, name, type, cutoff_time, time_zone, invite_code")
+      .select("id, name, type, cutoff_time, time_zone, invite_code, give_to_get")
       .eq("id", id)
       .single();
     if (group.error) throw new Error(`group read failed: ${group.error.message}`);
     const g = group.data as {
-      id: string; name: string; type: string; cutoff_time: string; time_zone: string; invite_code: string;
+      id: string; name: string; type: string; cutoff_time: string; time_zone: string; invite_code: string; give_to_get: boolean;
     };
     const openShow = await currentOpenShow(g);
 
     const [members, notes, latest, open, profile] = await Promise.all([
       session.db
         .from("memberships")
-        .select("user_id, role, profiles(display_name, listen_lang)")
+        .select("user_id, role, missed_mention_paused, profiles(display_name, listen_lang)")
         .eq("group_id", id)
         .order("joined_at"),
       // Row-level security already hides other members' withheld notes.
@@ -42,7 +43,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
         .eq("status", "transcribed"),
       session.db
         .from("episodes")
-        .select("show_date")
+        .select("show_date, streak")
         .eq("group_id", id)
         .eq("status", "ready")
         // Most recently built, not highest date: the two differ when a
@@ -63,8 +64,16 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
     const posted = new Set(airing.map((n) => n.user_id as string));
     const question = await questionFor(g, openShow, (profile.data?.listen_lang as string) ?? "en-IN");
 
+    // A streak is only alive if its last show was for the day just gone.
+    const lastDate = latest.data?.show_date as string | undefined;
+    const streak = lastDate && lastDate >= addDays(openShow, -1) ? Number(latest.data?.streak ?? 0) : 0;
+    const myRow = (members.data ?? []).find((m) => m.user_id === session.userId);
+
     return Response.json({
       id: g.id,
+      giveToGet: g.give_to_get,
+      streak,
+      missedMentionPaused: myRow?.missed_mention_paused === true,
       name: g.name,
       type: g.type,
       role: mine.role,
@@ -98,7 +107,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
   }
 }
 
-/** The owner changes what kind of group this is, which changes the host. */
+/** The owner changes the kind of group (which changes the host) or give-to-get. */
 export async function PATCH(request: Request, ctx: RouteContext<"/api/groups/[id]">) {
   const session = await requireUser(request);
   if (session instanceof Response) return session;
@@ -109,11 +118,24 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/groups/[id
     if (mine.role !== "owner") {
       return Response.json({ error: "Only the group's owner can change this" }, { status: 403 });
     }
-    const body = (await request.json().catch(() => ({}))) as { type?: unknown };
-    if (!isGroupType(body.type)) {
-      return Response.json({ error: "Pick family, friends or team" }, { status: 400 });
+    const body = (await request.json().catch(() => ({}))) as { type?: unknown; giveToGet?: unknown };
+    const change: Record<string, unknown> = {};
+    if (body.type !== undefined) {
+      if (!isGroupType(body.type)) {
+        return Response.json({ error: "Pick family, friends or team" }, { status: 400 });
+      }
+      change.type = body.type;
     }
-    const { error } = await supabaseAdmin().from("groups").update({ type: body.type }).eq("id", id);
+    if (body.giveToGet !== undefined) {
+      if (typeof body.giveToGet !== "boolean") {
+        return Response.json({ error: "Give-to-get is on or off" }, { status: 400 });
+      }
+      change.give_to_get = body.giveToGet;
+    }
+    if (Object.keys(change).length === 0) {
+      return Response.json({ error: "Nothing to change" }, { status: 400 });
+    }
+    const { error } = await supabaseAdmin().from("groups").update(change).eq("id", id);
     if (error) throw new Error(`group update failed: ${error.message}`);
     return Response.json({ ok: true });
   } catch (err) {

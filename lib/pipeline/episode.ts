@@ -4,6 +4,8 @@ import { LANGUAGE_NAME_EN } from "@/lib/voices";
 import type { Lang } from "@/lib/languages";
 import { SarvamError, chat, speak } from "@/lib/sarvam";
 import { supabaseAdmin } from "@/lib/supabase/admin";
+import { isMilestone, missedMembers, nextStreak } from "./engagement";
+import { addDays } from "./dates";
 import { PERSONAS, hostVoice, isGroupType, type GroupType } from "./persona";
 import { SCRIPT_SCHEMA, validateScript, type ScriptSegment } from "./script";
 import { selectNotes } from "./select";
@@ -39,6 +41,8 @@ export type NoteRow = {
   speaker: string;
   /** What kind of note Prism judged it to be. */
   category: string | null;
+  /** Set when this note answers a clip from an earlier show. */
+  replyTo?: { speaker: string; gist: string } | null;
 };
 
 // Chosen by ear over sarvam-105b: its spoken style is more natural (D20).
@@ -69,26 +73,47 @@ Rules:
 - Only say things that are in the notes. Do not invent news.`;
 }
 
-const AFTER_SAME = "React in a few warm words. The family just heard and understood this, so do not repeat it.";
+const AFTER_SAME = "React in a few words. The group just heard and understood this, so do not repeat it.";
 const AFTER_OTHER =
-  "The family could not understand this one. First say plainly what the person said, in at most 15 words, then add a few warm words.";
+  "The group could not understand this one. First say plainly what the person said, in at most 15 words, then add a few words of your own.";
 
-function scriptUser(notes: NoteRow[], lang: Lang, question: string | null): string {
-  const asked = question
-    ? `The group was asked today: "${question}" If a note answers it, you may say so in passing.\n\n`
+export type ShowContext = {
+  name: string;
+  type: GroupType;
+  question: string | null;
+  /** Members who sent nothing, to be mentioned lightly. At most two. */
+  missed: string[];
+  /** Set only when the streak has just reached a milestone. */
+  streakMilestone: number | null;
+};
+
+function scriptUser(notes: NoteRow[], lang: Lang, show: ShowContext): string {
+  const asked = show.question
+    ? `The group was asked today: "${show.question}" If a note answers it, you may say so in passing.\n\n`
     : "";
-  return asked + notes
-    .map(
-      (n, i) =>
-        `Note ${i + 1} of ${notes.length}${i === 0 ? " (the headline)" : ""}\nSpeaker: ${n.speaker}\nKind: ${n.category ?? "daily"}\nSummary: ${n.gist_en}\nWhat they said: ${n.transcript}\nInstruction for "after": ${n.language === lang ? AFTER_SAME : AFTER_OTHER}`,
-    )
+  const closing = [
+    show.streakMilestone
+      ? `The group has now made a show ${show.streakMilestone} days in a row. Celebrate that in the sign-off.`
+      : "",
+    show.missed.length > 0
+      ? `These people did not send a note today: ${show.missed.join(" and ")}. In the sign-off, say in a few light, kind words that they were missed. No scolding.`
+      : "",
+  ].filter(Boolean);
+  const body = notes
+    .map((n, i) => {
+      const reply = n.replyTo
+        ? `\nThis is a reply to what ${n.replyTo.speaker} said in an earlier show (${n.replyTo.gist}). Say in the intro that it is an answer to that.`
+        : "";
+      return `Note ${i + 1} of ${notes.length}${i === 0 ? " (the headline)" : ""}\nSpeaker: ${n.speaker}\nKind: ${n.category ?? "daily"}\nSummary: ${n.gist_en}\nWhat they said: ${n.transcript}${reply}\nInstruction for "after": ${n.language === lang ? AFTER_SAME : AFTER_OTHER}`;
+    })
     .join("\n\n");
+  return asked + body + (closing.length ? `\n\nFor the sign-off:\n${closing.join("\n")}` : "");
 }
 
 export async function writeScript(
   notes: NoteRow[],
   lang: Lang,
-  group: { name: string; type: GroupType; question: string | null },
+  group: ShowContext,
   episodeId: string,
   model: "sarvam-105b" | "sarvam-105b-conversations" = SCRIPT_MODEL,
 ): Promise<ScriptSegment[]> {
@@ -102,7 +127,7 @@ export async function writeScript(
       raw = await chat<unknown>(
         {
           system: scriptSystem(LANGUAGE_NAME_EN[lang], group.name, group.type),
-          user: scriptUser(notes, lang, group.question),
+          user: scriptUser(notes, lang, group),
           schema: SCRIPT_SCHEMA,
           maxTokens: 1500,
           temperature: 0.7,
@@ -229,15 +254,43 @@ export async function buildEpisode(
     ]);
     if (group.error) throw new Error(`group read failed: ${group.error.message}`);
     const type: GroupType = isGroupType(group.data.type) ? group.data.type : "family";
-    const show = {
+    // Engagement numbers. Anyone who sent a note counts as having given,
+    // including a note Prism kept out: the lock and the streak are not a
+    // second penalty.
+    const [gave, members, yesterday] = await Promise.all([
+      db.from("notes").select("user_id").eq("group_id", groupId).eq("show_date", showDate).eq("status", "transcribed"),
+      db.from("memberships").select("user_id, missed_mention_paused, joined_at, profiles(display_name)").eq("group_id", groupId),
+      db.from("episodes").select("streak").eq("group_id", groupId).eq("show_date", addDays(showDate, -1)).in("status", ["ready", "empty"]).maybeSingle(),
+    ]);
+    if (gave.error || members.error) throw new Error("engagement read failed");
+    const contributorIds = [...new Set((gave.data ?? []).map((n) => n.user_id as string))];
+    const memberCount = (members.data ?? []).length;
+    const streak = nextStreak({
+      contributors: contributorIds.length,
+      members: memberCount,
+      previous: yesterday.data ? Number(yesterday.data.streak) : null,
+    });
+    const counts = { streak, contributor_count: contributorIds.length, member_count: memberCount };
+
+    const show: ShowContext = {
       name: group.data.name as string,
       type,
       question: (prompt.data?.question as string | undefined) ?? null,
+      missed: missedMembers(
+        (members.data ?? []).map((m) => ({
+          id: m.user_id as string,
+          name: (m.profiles as unknown as { display_name: string } | null)?.display_name ?? "",
+          paused: m.missed_mention_paused as boolean,
+          joinedAt: m.joined_at as string,
+        })),
+        contributorIds,
+      ),
+      streakMilestone: isMilestone(streak) ? streak : null,
     };
 
     const found = await db
       .from("notes")
-      .select("id, user_id, created_at, score, category, transcript, gist_en, language, clip_path, clip_start, clip_end, profiles(display_name)")
+      .select("id, user_id, created_at, score, category, transcript, gist_en, language, clip_path, clip_start, clip_end, reply_to_note_id, profiles(display_name)")
       .eq("group_id", groupId)
       .eq("show_date", showDate)
       .eq("status", "transcribed")
@@ -256,6 +309,21 @@ export async function buildEpisode(
         row: n,
       })),
     );
+    // What each call-in is answering, so the host can say so.
+    const replyIds = ranked.map(({ row }) => row.reply_to_note_id as string | null).filter(Boolean) as string[];
+    const originals = replyIds.length
+      ? await db.from("notes").select("id, gist_en, profiles(display_name)").in("id", replyIds)
+      : { data: [] };
+    const originalById = new Map(
+      (originals.data ?? []).map((o) => [
+        o.id as string,
+        {
+          speaker: (o.profiles as unknown as { display_name: string } | null)?.display_name ?? "someone",
+          gist: (o.gist_en as string | null) ?? "",
+        },
+      ]),
+    );
+
     const notes: NoteRow[] = ranked.map(({ row: n }) => ({
       id: n.id as string,
       transcript: n.transcript as string,
@@ -266,10 +334,11 @@ export async function buildEpisode(
       clip_end: Number(n.clip_end),
       speaker: (n.profiles as unknown as { display_name: string } | null)?.display_name ?? "Someone",
       category: (n.category as string | null) ?? null,
+      replyTo: originalById.get(n.reply_to_note_id as string) ?? null,
     }));
 
     if (notes.length === 0) {
-      await finish({ status: "empty" });
+      await finish({ status: "empty", ...counts });
       return { status: "empty" };
     }
 
@@ -314,7 +383,7 @@ export async function buildEpisode(
       if (saved.error) throw new Error(`variant write failed: ${saved.error.message}`);
     }
 
-    await finish({ status: "ready", headline_note_id: notes[0]!.id });
+    await finish({ status: "ready", headline_note_id: notes[0]!.id, ...counts });
     return { status: "ready", reused: false, episodeId };
   } catch (err) {
     await finish({ status: "failed" });

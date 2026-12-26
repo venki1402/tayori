@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Recorder, type SendResult } from "@/components/recorder";
 import { Button } from "@/components/ui/button";
 import { Notice, bigButton, linkButton, panel } from "@/components/ui/field";
 import { api, postJson } from "@/lib/client/api";
@@ -15,6 +16,8 @@ type Segment =
 
 type Show = {
   date: string;
+  /** Give-to-get: true until this member has sent a note. */
+  locked: boolean;
   lang: string;
   inMyLanguage: boolean;
   rebuildsLeft: number;
@@ -33,6 +36,19 @@ export function PlayScreen() {
   const audio = useRef<HTMLAudioElement | null>(null);
   // What was said in each clip, in my language, once I have asked for it.
   const [texts, setTexts] = useState<Record<string, string>>({});
+  // The clip a voice reply is being recorded for, if any.
+  const [replyingTo, setReplyingTo] = useState<string | null>(null);
+
+  async function sendNote(blob: Blob, replyTo?: string): Promise<SendResult> {
+    const form = new FormData();
+    form.append("audio", blob);
+    if (replyTo) form.append("replyTo", replyTo);
+    const reply = await api<{ transcript: string }>(`/api/groups/${id}/notes`, { method: "POST", body: form });
+    if (!replyTo) void load();
+    return {
+      lines: [replyTo ? "Sent. Your reply will be in the next show." : "Sent. This is what we heard:", reply.transcript],
+    };
+  }
 
   async function read(noteId: string) {
     setTexts((t) => ({ ...t, [noteId]: "…" }));
@@ -81,7 +97,7 @@ export function PlayScreen() {
     }
   }
 
-  const segments = show?.segments ?? [];
+  const segments = show && !show.locked ? show.segments : [];
 
   // Every segment plays through the one audio element. The first play() comes
   // from a tap, which is what lets phones start the later ones on their own.
@@ -127,7 +143,15 @@ export function PlayScreen() {
     <div className="flex flex-col gap-6">
       <audio ref={audio} onEnded={() => playFrom(current + 1)} preload="auto" />
 
-      {show ? (
+      {show?.locked ? (
+        <>
+          <h1 className="text-3xl">Show of {niceDate(show.date)}</h1>
+          <p>
+            In this group you give a note to get the show. Send yours and it opens straight away.
+          </p>
+          <Recorder send={(blob) => sendNote(blob)} />
+        </>
+      ) : show ? (
         <>
           <h1 className="text-3xl">Show of {niceDate(show.date)}</h1>
           {!show.inMyLanguage ? (
@@ -164,6 +188,25 @@ export function PlayScreen() {
                     </button>
                   )
                 ) : null}
+                {s.type === "clip" ? (
+                  replyingTo === s.noteId ? (
+                    <div className="border-t-2 border-border p-4">
+                      <p className="mb-3">Your reply to {s.speaker} goes in the next show.</p>
+                      <Recorder label="Reply" send={(blob) => sendNote(blob, s.noteId)} />
+                    </div>
+                  ) : (
+                    <button
+                      onClick={() => {
+                        audio.current?.pause();
+                        setPlaying(false);
+                        setReplyingTo(s.noteId);
+                      }}
+                      className="min-h-12 w-full border-t-2 border-border px-4 py-3 text-left underline"
+                    >
+                      Reply to {s.speaker} by voice
+                    </button>
+                  )
+                ) : null}
               </li>
             ))}
           </ol>
@@ -187,7 +230,7 @@ export function PlayScreen() {
           </p>
           {canClose ? (
             <Button
-              variant={show ? "neutral" : "default"}
+              variant={show && !show.locked ? "neutral" : "default"}
               className="h-14 w-full text-lg"
               disabled={busy}
               onClick={() => build()}
@@ -195,7 +238,7 @@ export function PlayScreen() {
               {busy ? "Making the show…" : "Close it now and make the show"}
             </Button>
           ) : null}
-          {show && show.rebuildsLeft > 0 ? (
+          {show && !show.locked && show.rebuildsLeft > 0 ? (
             <Button variant="neutral" className="h-12 w-full text-lg" disabled={busy} onClick={() => build(show.date)}>
               {busy ? "Working…" : `Remake the show above (${show.rebuildsLeft} left)`}
             </Button>

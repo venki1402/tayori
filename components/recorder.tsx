@@ -16,8 +16,11 @@ function pickMime(): string {
 
 export function Recorder({
   send,
+  label = "Record",
 }: {
   send: (blob: Blob) => Promise<SendResult>;
+  /** What the start button says, for example "Reply". */
+  label?: string;
 }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [seconds, setSeconds] = useState(0);
@@ -100,7 +103,7 @@ export function Recorder({
     <div className="flex flex-col gap-6">
       {phase === "idle" || phase === "done" ? (
         <Button className={big} onClick={start}>
-          {phase === "done" ? "Record another" : "Record"}
+          {phase === "done" ? "Record another" : label}
         </Button>
       ) : null}
 
