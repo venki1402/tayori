@@ -5,6 +5,7 @@ import { currentOpenShow } from "@/lib/server/group";
 import { membership, requireUser } from "@/lib/server/auth";
 import { isGroupType } from "@/lib/pipeline/persona";
 import { questionFor } from "@/lib/server/question";
+import { visibleShows } from "@/lib/server/show";
 import { isSlackWebhook } from "@/lib/slack";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
@@ -29,7 +30,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
     };
     const openShow = await currentOpenShow(g);
 
-    const [members, notes, latest, open, profile] = await Promise.all([
+    const [members, notes, shows, open, profile] = await Promise.all([
       session.db
         .from("memberships")
         .select("user_id, role, missed_mention_paused, profiles(display_name, listen_lang)")
@@ -42,16 +43,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
         .eq("group_id", id)
         .eq("show_date", openShow)
         .eq("status", "transcribed"),
-      session.db
-        .from("episodes")
-        .select("show_date, streak")
-        .eq("group_id", id)
-        .eq("status", "ready")
-        // Most recently built, not highest date: the two differ when a
-        // group's cut-off time has just been changed.
-        .order("updated_at", { ascending: false })
-        .limit(1)
-        .maybeSingle(),
+      // Newest first; the first is the latest show, the rest are earlier ones.
+      visibleShows(session, id),
       session.db
         .from("episodes")
         .select("status, build_count, fail_reason")
@@ -66,8 +59,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
     const question = await questionFor(g, openShow, (profile.data?.listen_lang as string) ?? "en-IN");
 
     // A streak is only alive if its last show was for the day just gone.
-    const lastDate = latest.data?.show_date as string | undefined;
-    const streak = lastDate && lastDate >= addDays(openShow, -1) ? Number(latest.data?.streak ?? 0) : 0;
+    const latest = shows[0];
+    const streak = latest && latest.date >= addDays(openShow, -1) ? latest.streak : 0;
     const myRow = (members.data ?? []).find((m) => m.user_id === session.userId);
     // Members learn only whether Slack is connected, never the address.
     const secret = await supabaseAdmin().from("group_secrets").select("slack_webhook_url").eq("group_id", id).maybeSingle();
@@ -96,7 +89,9 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
         failReason: open.data?.status === "failed" ? ((open.data.fail_reason as string | null) ?? "unknown") : null,
         buildsLeft: Math.max(0, MAX_BUILDS_PER_SHOW - Number(open.data?.build_count ?? 0)),
       },
-      latestShowDate: (latest.data?.show_date as string | undefined) ?? null,
+      latestShowDate: latest?.date ?? null,
+      // How many shows "Earlier shows" has to offer this member.
+      earlierShows: Math.max(0, shows.length - 1),
       members: (members.data ?? []).map((m) => {
         const p = m.profiles as unknown as { display_name: string; listen_lang: string } | null;
         return {
