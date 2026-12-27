@@ -318,3 +318,29 @@ pure functions in `lib/pipeline/engagement.ts`, one test per table row.
   `reply_to_note_id`, aired in the next show and introduced as an answer.
   Host lines cannot be replied to.
 - The host celebrates the streak at 3, 7, 14, 21, 30, 50 and 100 days.
+
+## D27. Phase 5: teams, Slack, MP3 and interface languages (27 Dec 2026)
+
+- Interface text: dictionaries for ten languages generated once by Sarvam
+  105B and checked in, not translated at run time. Rejected: Mayura on each
+  page load (slow, costs credits on every visit, and placeholders break).
+  Cost of generating: about ₹1. Two Hindi lines were written by hand after
+  the model returned them wrong. Nobody who reads these languages has
+  reviewed the wording.
+- Errors: every endpoint returns a code next to the English text, so the
+  message can be shown in the member's language.
+- Slack: an incoming webhook pasted by the owner, not a Slack app. Only
+  `https://hooks.slack.com/services/...` is accepted, it is stored where no
+  browser can read it, and a show posts at most once. Rejected: a Slack app
+  with sign-in, which needs review and a workspace install for one message
+  a day.
+- The team summary is in English whatever the members' languages, because
+  a channel has one language and the gists are already English.
+- The MP3 file is open to any member who may play the show, and to nobody
+  else. It is made on first request and kept.
+- Recording stays tap to start, tap to stop; hold-to-record was not built.
+- If time had run short, the MP3 file was the first thing to drop.
+- The language check (`scripts/e2e-live-languages.ts`) hung on its first
+  run on a request that never answered and was killed after 30 minutes. It
+  now gives every request two minutes. The second run finished in two
+  minutes.

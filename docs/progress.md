@@ -1,6 +1,6 @@
 # Progress
 
-Updated 27 Dec 2026, phase 4 done and tested live end to end by script.
+Updated 27 Dec 2026, phase 5 built. One thing is left before it is done: a team group posting its summary to a real Slack channel.
 
 ## Done
 
@@ -26,17 +26,20 @@ Updated 27 Dec 2026, phase 4 done and tested live end to end by script.
 | 2. Groups and languages | Sign-in, invites, per-language variants, cut-off schedule, clip translation | Done. Two phones in Telugu and English heard the same show in their own language; a show built itself on schedule |
 | 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Done. Verified live on the deployed site by `scripts/e2e-live.ts` (30 checks, three languages). No person has listened to the result yet |
 | 4. Engagement | Give-to-get, call-ins, streak, who we missed, clip transcripts | Done, except the weekly special (dropped, D26). Verified live by `scripts/e2e-live-engagement.ts`. No person has used the new screens yet |
-| 5. Teams and polish | Team preset, Slack summary, MP3, interface languages, error states | Not started |
+| 5. Teams and polish | Team preset, Slack summary, MP3, interface languages, error states | Built. All 11 languages verified live by `scripts/e2e-live-languages.ts` (see `docs/languages.md`). NOT done until a real Slack post is seen; no screen has been opened in a browser since the rewrite |
 | 6. Ship | Demo groups, README, video, submission | Not started |
 
 ## Next
 
-1. Phase 5 plan (team preset, Slack summary, MP3 export, interface text in
-   the listening language, empty and error states).
-2. Developer tries the new screens: the locked show, "Reply by voice", the
-   two switches in settings, the streak line on the group home.
-3. Developer listens to the "Test family" shows, then that group can go.
-4. Still open: API data retention on the Sarvam dashboard.
+1. Developer: make a Slack incoming webhook in a personal workspace, paste
+   it in a team group's settings, send notes, close the show, and see the
+   summary arrive. That finishes phase 5.
+2. Developer: click through every screen once (all were rewritten for
+   interface languages) and read the Telugu and Hindi wording.
+3. A code review in a fresh session before shipping.
+4. Phase 6 plan: demo groups, README, video, submission.
+5. The "Test family" group can go once it has been listened to.
+6. Still open: API data retention on the Sarvam dashboard.
 
 ## Known problems and things not verified
 
@@ -129,6 +132,22 @@ Updated 27 Dec 2026, phase 4 done and tested live end to end by script.
 - Timings after the region fix: a note 1.2 to 2.4 s; a show of 2 notes in 2
   languages 5 s (before: 3 notes in 3 languages took 26 to 31 s).
 - Spend so far: about ₹31.50.
+- Phase 5, verified by running: typecheck, lint, 126 unit tests, 7
+  row-level security tests, and `scripts/e2e-mock.mjs` (team summary, Slack
+  address rules, MP3 route, error codes).
+- Phase 5 live run (27 Dec, ₹18.84): for each of the 11 languages a spoken
+  note was understood with every word timed, given a gist, a score and a
+  clip; a show was built with the host in that language and audible; a clip
+  in another language was read back in it; the question of the day was in
+  it. Builds of three languages took 6 to 9 s. Results in
+  `docs/languages.md`.
+- An earlier attempt at that run hung and was killed, after spending about
+  ₹4 on ten notes.
+- Phase 5, not verified: any screen in a browser; a real Slack post; a
+  live team show and its summary; the MP3 file on the live site; the
+  wording of the ten generated interface languages.
+- Spend after phase 5: about ₹56. 27 Dec alone reached the ₹50 daily cap,
+  so no more live calls work until midnight IST.
 
 ## Corrections to CLAUDE.md facts
 

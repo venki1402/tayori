@@ -48,12 +48,13 @@ user.
 | `POST /api/groups` | signed in + creation code | Create a group |
 | `POST /api/groups/join` | signed in + invite code | Join |
 | `GET /api/groups/<id>` | member | Members, who has sent, show status, question of the day |
-| `PATCH /api/groups/<id>` | owner | Change the group type or give-to-get |
+| `PATCH /api/groups/<id>` | owner | Change the group type, give-to-get, or the Slack webhook |
 | `PATCH /api/groups/<id>/me` | member | Whether the host may say I was missed |
 | `POST /api/groups/<id>/notes` | member | Send a note, or a voice reply to a clip |
 | `POST /api/groups/<id>/build` | owner | Close the open show now, or remake one |
 | `GET /api/groups/<id>/show` | member | Latest show in my listening language, or "locked" under give-to-get |
 | `GET /api/groups/<id>/notes/<note>/text` | member | Clip text in my language |
+| `GET /api/groups/<id>/show/mp3` | member who may play it | The show in my language as one MP3 file |
 | `POST /api/cron/build-due` | `CRON_SECRET` | Build shows whose cut-off passed |
 
 ## A note, end to end: `POST /api/groups/<id>/notes`
@@ -175,7 +176,7 @@ Schema lives in `supabase/migrations/`. Tables: `profiles`, `groups`,
 - All writes go through server routes using the secret key.
 - `tests/rls/rls.test.ts` proves the above with two users in two groups.
 
-Not used yet: `listens`, `group_secrets`. Give-to-get and the streak are
+Not used yet: `listens`. `group_secrets` holds a team's Slack webhook. Give-to-get and the streak are
 worked out from notes and stored on episodes, so `listens` was not needed.
 
 There is no local database. Local runs and `scripts/e2e-mock.mjs` use the
@@ -197,7 +198,43 @@ real project; the script deletes what it creates.
 
 The app's public address is also in Vault, as `app_url`.
 
+## Teams, Slack and the MP3 file
+
+A team group is a family group with different rules, not a different
+pipeline. Prism sorts each note into done, doing, blocked or decision
+instead of the family categories. After a team show is built,
+`lib/pipeline/summary.ts` asks Sarvam 105B to sort the notes' English gists
+into four lists, and the result is stored on the episode as text and shown
+on the play screen.
+
+If the owner pasted a Slack incoming webhook in settings, the summary is
+posted to it. `lib/slack.ts` accepts only addresses of the form
+`https://hooks.slack.com/services/X/Y/Z`, so the server cannot be made to
+call anything else. The address is stored in `group_secrets`, which no
+browser can read; the group endpoint answers only `slackConnected`.
+`summary_posted_at` is set once, so remaking a show does not post twice.
+
+`GET /api/groups/<id>/show/mp3` uses the same rule as the player
+(`lib/server/show.ts`): a member locked out by give-to-get gets nothing.
+It downloads the segments, joins them with ffmpeg and keeps the file in
+storage (`episode_variants.mp3_path`) for the next request.
+
+## Errors and interface text
+
+Every failing endpoint answers `{ error, code }` (`lib/api-errors.ts`).
+The browser shows the line for the code in the member's listening language
+and falls back to the English `error` text.
+
+All interface text lives in `lib/i18n/en.ts` (125 lines). The other ten
+languages are JSON files in `lib/i18n/locales/`, written by Sarvam 105B
+with `scripts/gen-i18n.ts` and checked in. A unit test fails if a language
+is missing a line or loses a `{placeholder}`. Nothing is translated at run
+time. `components/i18n.tsx` gives screens `t()`, a date formatter and
+`problem()` for errors.
+
+When a build fails, the episode stores a `fail_reason` code and the group
+home shows the matching line.
+
 ## Not built yet
 
-Weekly special, Slack summary for teams, MP3 export, interface text in the
-listening language.
+Weekly special.

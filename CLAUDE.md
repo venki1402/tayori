@@ -105,6 +105,12 @@ security), pnpm.
   three languages. Costs about ₹10. Ask before running it.
   `scripts/e2e-live-engagement.ts` does the same for give-to-get, the
   streak, who we missed and voice replies, for about ₹6.
+  `scripts/e2e-live-languages.ts https://<site>` takes all 11 languages
+  through speaking and listening and rewrites `docs/languages.md`, for
+  about ₹19.
+- `ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/gen-i18n.ts`: regenerate the interface dictionaries
+  in `lib/i18n/locales/` with Sarvam 105B after changing `lib/i18n/en.ts`.
+  Live, about ₹1. Ask first.
 - `pnpm lint` and `pnpm typecheck`.
 - `pnpm build`, then `pnpm start` to run the production build locally.
 - Migrate: write SQL in a new file under `supabase/migrations/`
