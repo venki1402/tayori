@@ -235,6 +235,11 @@ try {
   const ownerNew = (await asha(`/api/groups/${groupId}/show`)).body.show;
   check("only the latest show can be remade", ownerOld?.rebuildsLeft === 0 && ownerNew?.date === past && ownerNew.latest === true && ownerNew.rebuildsLeft > 0, `${ownerOld?.rebuildsLeft} ${ownerNew?.rebuildsLeft}`);
 
+  // Remaking an older show must not turn it into the latest one.
+  const remadeOld = await asha(`/api/groups/${groupId}/build`, json({ date: firstShow }));
+  const afterRemake = (await dan(`/api/groups/${groupId}/shows`)).body;
+  check("remaking an earlier show leaves the latest one where it was", remadeOld.body.status === "ready" && afterRemake.latest === past && afterRemake.earlier[0] === firstShow && (await dan(`/api/groups/${groupId}/show`)).body.show?.locked === true, JSON.stringify(afterRemake));
+
   // Fay joins now: she gets the latest show, and nothing from before it.
   const fay = await member("f");
   await fay("/api/profile", json({ name: "Fay", speakLang: "en-IN", listenLang: "en-IN" }));

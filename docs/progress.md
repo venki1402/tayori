@@ -164,7 +164,7 @@ Earlier shows were added on branch `feat/archive` (not merged, not pushed).
 - Earlier shows, verified by running: typecheck, lint, build, 136 unit
   tests, 8 row-level security tests (pre-join shows hidden, the grace show
   and later ones visible, variants and listens follow), and
-  `scripts/e2e-mock.mjs` with 15 new checks (list, lock on the latest by
+  `scripts/e2e-mock.mjs` with 16 new checks (list, lock on the latest by
   date, an earlier show open to a member who gave nothing, MP3 by date,
   newcomer boundary, bad dates, outsider). Both new pages answer 200.
 - Earlier shows, not verified: any screen in a browser; the deployed site;
