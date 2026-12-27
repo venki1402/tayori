@@ -220,9 +220,9 @@ the bot uploads the show MP3 with the summary to the group's channel (D29).
   another worktree's server holds the port, it tests that one instead.
 - Merged locally into `main` on 27 Dec, NOT pushed: `feat/archive`,
   `feat/slack`, then `fix/review` (D30). Verified by running on the merge:
-  lint, typecheck, unit tests (140 pass; the 10 dictionary coverage tests
-  fail, see next line). NOT run: `pnpm test:rls`, the mock end-to-end
-  script, a build, anything live.
+  lint, typecheck, a production build, unit tests (140 pass; the 10
+  dictionary coverage tests fail, see next line). NOT run: `pnpm test:rls`,
+  the mock end-to-end script, anything live.
 - The dictionary tests fail on the merge: the two feature branches added 11
   English lines between them, so each of the ten languages covers 92%, under
   the 95% the test asks for. Fixed by regenerating
