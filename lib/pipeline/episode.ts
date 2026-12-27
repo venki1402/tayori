@@ -2,7 +2,7 @@ import { failureCode } from "@/lib/api-errors";
 import { tone } from "@/lib/audio/ffmpeg";
 import { MAX_BUILDS_PER_SHOW, MAX_LANGS_PER_GROUP } from "@/lib/limits";
 import { LANGUAGE_NAME_EN } from "@/lib/voices";
-import type { Lang } from "@/lib/languages";
+import { isLang, type Lang } from "@/lib/languages";
 import { SarvamError, chat, speak } from "@/lib/sarvam";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isMilestone, missedMembers, nextStreak } from "./engagement";
@@ -11,7 +11,8 @@ import { PERSONAS, hostVoice, isGroupType, type GroupType } from "./persona";
 import { SCRIPT_SCHEMA, validateScript, type ScriptSegment } from "./script";
 import { selectNotes } from "./select";
 import { writeSummary } from "./summary";
-import { postToSlack } from "@/lib/slack";
+import { showMp3Path } from "@/lib/server/show";
+import { postMessage, postToSlack, uploadToChannel } from "@/lib/slack";
 
 export type ManifestSegment =
   | { type: "host"; audio: string; text: string }
@@ -174,25 +175,38 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
   return results;
 }
 
+/** Which languages to build: the Slack channel's first, then the most common. */
+export function pickLanguages(listening: Lang[], slackLang: Lang | null): Lang[] {
+  const counts = new Map<Lang, number>();
+  for (const lang of listening) counts.set(lang, (counts.get(lang) ?? 0) + 1);
+  const common = [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([lang]) => lang);
+  const ordered = slackLang ? [slackLang, ...common.filter((l) => l !== slackLang)] : common;
+  return ordered.slice(0, MAX_LANGS_PER_GROUP);
+}
+
 /**
  * The languages a group's show is made in: its members' listening
  * languages, most common first, capped so cost cannot grow with the group.
+ * A team group tied to a Slack channel always gets the channel's language,
+ * inside the same cap, because the channel hears that one.
  */
 export async function groupLanguages(groupId: string): Promise<Lang[]> {
-  const { data, error } = await supabaseAdmin()
-    .from("memberships")
-    .select("profiles(listen_lang)")
-    .eq("group_id", groupId);
-  if (error) throw new Error(`members read failed: ${error.message}`);
-  const counts = new Map<Lang, number>();
-  for (const row of data ?? []) {
-    const lang = (row.profiles as unknown as { listen_lang: Lang } | null)?.listen_lang;
-    if (lang) counts.set(lang, (counts.get(lang) ?? 0) + 1);
-  }
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, MAX_LANGS_PER_GROUP)
-    .map(([lang]) => lang);
+  const db = supabaseAdmin();
+  const [members, group, secret] = await Promise.all([
+    db.from("memberships").select("profiles(listen_lang)").eq("group_id", groupId),
+    db.from("groups").select("type, slack_lang").eq("id", groupId).single(),
+    db.from("group_secrets").select("slack_channel_id").eq("group_id", groupId).maybeSingle(),
+  ]);
+  if (members.error) throw new Error(`members read failed: ${members.error.message}`);
+  if (group.error) throw new Error(`group read failed: ${group.error.message}`);
+  const listening = (members.data ?? [])
+    .map((row) => (row.profiles as unknown as { listen_lang: Lang } | null)?.listen_lang)
+    .filter((lang): lang is Lang => !!lang);
+  const slackLang =
+    group.data.type === "team" && secret.data?.slack_channel_id && isLang(group.data.slack_lang)
+      ? group.data.slack_lang
+      : null;
+  return pickLanguages(listening, slackLang);
 }
 
 /**
@@ -406,9 +420,11 @@ export async function buildEpisode(
 }
 
 /**
- * Writes the summary if the episode has none, and posts it to Slack if the
- * group has a webhook and this episode has not been posted. Both steps are
+ * Writes the summary if the episode has none, and sends it to Slack if the
+ * group is connected and this episode has not been sent. Both steps are
  * guarded by what is stored, so a remade show never posts twice.
+ * A group tied to a channel gets one message from the bot: the show as an
+ * MP3 with the summary as its comment. Otherwise the webhook gets the text.
  */
 async function teamSummary(
   episodeId: string,
@@ -424,9 +440,14 @@ async function teamSummary(
     await db.from("episodes").update({ summary }).eq("id", episodeId);
   }
   if (episode.data?.summary_posted_at) return;
-  const secret = await db.from("group_secrets").select("slack_webhook_url").eq("group_id", groupId).maybeSingle();
+  const secret = await db
+    .from("group_secrets")
+    .select("slack_webhook_url, slack_channel_id")
+    .eq("group_id", groupId)
+    .maybeSingle();
   const webhook = secret.data?.slack_webhook_url as string | null | undefined;
-  if (!webhook) return;
+  const channel = secret.data?.slack_channel_id as string | null | undefined;
+  if (!webhook && !channel) return;
   // Claim the post first, so two builds finishing together cannot both send.
   const claimed = await db
     .from("episodes")
@@ -435,8 +456,69 @@ async function teamSummary(
     .is("summary_posted_at", null)
     .select("id");
   if ((claimed.data ?? []).length === 0) return;
-  if (!(await postToSlack(webhook, summary))) {
+  // The channel wins when both are set, so the summary arrives once.
+  const sent = channel
+    ? await postShowToChannel(episodeId, groupId, channel, group, summary)
+    : await postToSlack(webhook!, summary);
+  if (!sent) {
     // Slack refused or was unreachable: release the claim so a remake retries.
     await db.from("episodes").update({ summary_posted_at: null }).eq("id", episodeId);
   }
+}
+
+/**
+ * The show as one MP3 in the channel, with the summary as its comment. If
+ * the file cannot be made or uploaded, the summary still goes out as text.
+ * Returns whether anything reached the channel.
+ */
+async function postShowToChannel(
+  episodeId: string,
+  groupId: string,
+  channelId: string,
+  group: { name: string; showDate: string },
+  summary: string,
+): Promise<boolean> {
+  const db = supabaseAdmin();
+  try {
+    const [settings, episode, variants] = await Promise.all([
+      db.from("groups").select("slack_lang").eq("id", groupId).single(),
+      db.from("episodes").select("build_count").eq("id", episodeId).single(),
+      db.from("episode_variants").select("language, manifest, mp3_path").eq("episode_id", episodeId),
+    ]);
+    if (variants.error || episode.error) throw new Error("show read failed");
+    const rows = variants.data as { language: string; manifest: Manifest; mp3_path: string | null }[];
+    // The channel's language if it was built, otherwise whatever was.
+    const variant = rows.find((v) => v.language === settings.data?.slack_lang) ?? rows[0];
+    if (!variant) throw new Error("no variant to post");
+    const path = await showMp3Path({
+      episodeId,
+      language: variant.language,
+      buildCount: Number(episode.data.build_count),
+      manifest: variant.manifest,
+      mp3Path: variant.mp3_path,
+    });
+    const file = await db.storage.from("audio").download(path);
+    if (file.error) throw new Error(`render download failed: ${file.error.message}`);
+    const uploaded = await uploadToChannel({
+      channelId,
+      filename: `tayori-${group.showDate}.mp3`,
+      title: `${group.name}: show for ${group.showDate}`,
+      bytes: new Uint8Array(await file.data.arrayBuffer()),
+      comment: summary,
+    });
+    if (uploaded.ok) return true;
+    if (uploaded.maybeSent) {
+      // Slack never answered the last call, so the file may be in the
+      // channel. Counted as posted: a missing post is better than two.
+      console.error(`slack audio unconfirmed: ${uploaded.error}`);
+      return true;
+    }
+    throw new Error(`upload refused: ${uploaded.error}`);
+  } catch (err) {
+    // Slack's error code or a storage message; never a transcript or a link.
+    console.error(`slack audio failed: ${err instanceof Error ? err.message : "unknown"}`);
+  }
+  const text = await postMessage(channelId, summary);
+  if (!text.ok) console.error(`slack text failed: ${text.error}`);
+  return text.ok;
 }

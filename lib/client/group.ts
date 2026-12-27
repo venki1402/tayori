@@ -10,6 +10,9 @@ export type Group = {
   inviteCode: string;
   giveToGet: boolean;
   slackConnected: boolean;
+  /** The bot posts the show's audio to a channel. */
+  slackChannel: boolean;
+  slackLang: string;
   streak: number;
   missedMentionPaused: boolean;
   cutoffTime: string;

@@ -1,3 +1,4 @@
+import { concatMp3 } from "@/lib/audio/ffmpeg";
 import { canPlay, EARLIER_SHOWS, pickShow } from "@/lib/pipeline/engagement";
 import type { Manifest } from "@/lib/pipeline/episode";
 import { supabaseAdmin } from "@/lib/supabase/admin";
@@ -124,4 +125,40 @@ export async function showFor(session: Session, groupId: string, date?: string):
     manifest: variant.manifest,
     mp3Path: variant.mp3_path,
   };
+}
+
+/**
+ * The storage path of one variant as a single MP3 file. Joined with ffmpeg
+ * the first time it is wanted, then reused. Costs no Sarvam credits. The
+ * caller decides who may have it: the download route applies give-to-get,
+ * the Slack post is the owner's choice for the whole channel.
+ */
+export async function showMp3Path(show: {
+  episodeId: string;
+  language: string;
+  buildCount: number;
+  manifest: Manifest;
+  mp3Path: string | null;
+}): Promise<string> {
+  if (show.mp3Path) return show.mp3Path;
+  const admin = supabaseAdmin();
+  const storage = admin.storage.from("audio");
+  const parts = await Promise.all(
+    show.manifest.segments.map(async (segment) => {
+      const file = await storage.download(segment.audio);
+      if (file.error) throw new Error(`segment download failed: ${file.error.message}`);
+      return new Uint8Array(await file.data.arrayBuffer());
+    }),
+  );
+  const mp3 = await concatMp3(parts);
+  // The build count is in the name, so a remade show gets a new file.
+  const path = `renders/${show.episodeId}-${show.language}-${show.buildCount}.mp3`;
+  const upload = await storage.upload(path, mp3, { contentType: "audio/mpeg", upsert: true });
+  if (upload.error) throw new Error(`render upload failed: ${upload.error.message}`);
+  await admin
+    .from("episode_variants")
+    .update({ mp3_path: path })
+    .eq("episode_id", show.episodeId)
+    .eq("language", show.language);
+  return path;
 }

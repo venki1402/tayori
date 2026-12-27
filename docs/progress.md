@@ -19,6 +19,53 @@ Earlier shows were added on branch `feat/archive` (not merged, not pushed).
   mock mode with curl (401 without passcode, transcript and playable signed
   URL with it, 400 for a 40-second file).
 
+## Two-way Slack (branch `feat/slack`, 27 Dec)
+
+Step 1, built, NOT yet seen in a real channel: when a team show is built
+the bot uploads the show MP3 with the summary to the group's channel (D29).
+
+- Verified by running: typecheck, lint, 139 unit tests (Slack calls with
+  `fetch` replaced), 7 row-level security tests, production build, and
+  `scripts/e2e-mock.mjs` (76 checks) against a local mock server. The
+  script's made-up channels were refused by the real Slack API, the show
+  was still built, in the channel's language too, and nothing was recorded
+  as posted.
+- Verified in a real channel (27 Dec, `scripts/slack-post-check.mjs`, mock
+  show, no Sarvam cost): the bot's "connected" line, then one message with
+  `tayori-2026-12-28.mp3` (131 KB, 10.9 s, shown by Slack as audio) and
+  the summary as its text. Read back through the Slack API. Build and post
+  took 4.5 s. The token now has `files:write`.
+- Not verified: how it looks and plays in the Slack app (nobody has
+  looked), a live show with real speech, and the settings screen in a
+  browser. The test summary had no `&` or `<`, so escaping in a file
+  comment is still unchecked.
+- For step 2: the bot's own upload comes back as a message with no
+  subtype, a `bot_id`, and a file with `media_display_type` "audio". The
+  filter must use `bot_id`, not the subtype.
+- The four new interface lines and two error lines exist in English only;
+  the other ten languages fall back to English until `scripts/gen-i18n.ts`
+  is run (live, about ₹1).
+- `e2e-mock` failed once on "a second run finds nothing to do for it" and
+  passed on the rerun. Cause not proven; the likely one is another group's
+  show falling due in the shared database during the run.
+- Migration `20261227080000_slack_channel.sql` is applied to the database.
+  The deployed app on `main` ignores the two new columns.
+- `e2e-mock` now calls the real Slack API with made-up channel IDs. Once
+  the token has `files:write`, each run uploads a few seconds of mock
+  audio to Slack, which Slack discards because the channel does not exist.
+- If Slack does not answer the last upload call, the show counts as
+  posted and no text is sent, so a rare show may be missing from the
+  channel rather than appear twice.
+- To check on the first real post: `&` and `<` in a summary are escaped
+  for Slack; the docs do not say whether a file comment reads that
+  escaping, so they could show as `&amp;`.
+- `feat/archive` changes the same MP3 route and `lib/server/show.ts`; the
+  merge will conflict there.
+- This branch is one commit behind `main` (942c7ca).
+- Next: `SLACK_BOT_TOKEN` on Vercel before this reaches `main`; connect
+  the real team group's channel in settings; then a go or no-go on step 2
+  (a clip in the channel becomes a note).
+
 ## Phases
 
 | Phase | Scope | Status |

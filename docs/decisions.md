@@ -388,3 +388,43 @@ a table of cases. `lib/pipeline/engagement.ts` holds `canPlay` and
 - The migration went to the production database from the branch, before
   the code reached `main`, because the tests need it. With one show of
   grace the old code behaves the same for people already in a group.
+
+## D29. Two-way Slack, step 1: the bot posts the show's audio (27 Dec 2026)
+
+This reverses part of D27 and the "Slack is outbound only" line in
+PROJECT.md. Step 2 (a clip in the channel becomes a note) is planned and
+not built; it needs its own go-ahead.
+
+- Options: keep the webhook only (text, any workspace); a Slack app with
+  OAuth install per workspace; one bot token in the environment for one
+  workspace. Chosen: the bot token, next to the webhook. OAuth install is
+  more than three days allow. The webhook stays because it is the only
+  path that works in a workspace where the bot is not installed.
+- A team group is tied to a channel by its ID, pasted by the owner.
+  `group_secrets.slack_channel_id` is unique, so a channel belongs to one
+  group. The channel is kept only if the bot manages to post a "connected"
+  message there. Rejected for now: a code posted in the channel, which
+  would also prove the owner is in the channel (about half a day more).
+  Known gap: an owner who knows the ID of a free channel the bot is in can
+  connect to it without being in that channel.
+- One message per show: the MP3 with the summary as its comment. When both
+  a channel and a webhook are set, only the channel is used. If the file
+  cannot be made or uploaded, the summary goes out as text. A text-only
+  fallback counts as posted, so a remake does not add the audio later.
+- Uploads use `files.getUploadURLExternal` and
+  `files.completeUploadExternal`; `files.upload` is deprecated (Slack docs,
+  read 27 Dec). Needs `files:write` and the bot in the channel.
+- The channel hears one language, `groups.slack_lang`, English by default.
+  It is always built, inside the cap of three, so it can push out a
+  members' language and costs one more variant of host speech (about
+  ₹2.60 by the PROJECT.md estimate) when no member listens in it.
+  Rejected: posting the most common variant, which is free but may be a
+  language the channel does not read alongside an English summary.
+- Accepted cost to privacy: audio in a channel is heard by everyone in it,
+  give-to-get does not apply there, and a clip deleted later stays inside
+  a file already uploaded. Team groups have give-to-get off by default.
+- Text from members is escaped before it goes to Slack, so a note cannot
+  produce `<!channel>`. The webhook path was not changed.
+- The migration is numbered after `20261227070000_archive.sql` from the
+  `feat/archive` branch, which was already applied to the database. That
+  file is not in this branch; it was copied in for the push and removed.

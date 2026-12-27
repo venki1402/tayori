@@ -19,6 +19,7 @@ if (health.sarvamMock !== true) throw new Error("Server is not in mock mode. Sto
 const run = crypto.randomUUID().slice(0, 8);
 const users = [];
 let groupId;
+let otherGroupId;
 let failed = 0;
 const check = (name, ok, detail = "") => {
   if (!ok) failed++;
@@ -193,6 +194,30 @@ try {
   check("the owner connects Slack and only 'connected' is shown", connected.status === 200 && ashaGroup.slackConnected === true && !JSON.stringify(ashaGroup).includes("hooks.slack.com"));
   check("members cannot read the address from the database", ((await createClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY).from("group_secrets").select("*")).data ?? []).length === 0);
 
+  // Slack channel for the bot: owner only, channel IDs only, one group per
+  // channel, and kept only if the bot can really post there. The IDs are
+  // made up, so Slack itself refuses them.
+  check("a member cannot connect a channel", (await patchGroup(ben, { slackChannelId: "C0000000000" })).status === 403);
+  check("something that is not a channel ID is refused", (await patchGroup(asha, { slackChannelId: "#general" })).body.code === "bad_channel");
+  const noBot = await patchGroup(asha, { slackChannelId: "C0000000000" });
+  const kept = (await admin.from("group_secrets").select("slack_channel_id").eq("group_id", groupId).single()).data;
+  check("a channel the bot cannot post in is refused and not kept", noBot.status === 400 && noBot.body.code === "bad_channel" && kept.slack_channel_id === null, JSON.stringify(noBot.body));
+  const takenId = `C0E2E${run.toUpperCase()}`;
+  const other = await admin.from("groups").insert({ name: `E2E other ${run}`, type: "team" }).select("id").single();
+  otherGroupId = other.data.id;
+  await admin.from("group_secrets").insert({ group_id: otherGroupId, slack_channel_id: takenId });
+  const taken = await patchGroup(asha, { slackChannelId: takenId });
+  check("a channel that belongs to another group cannot be taken", taken.status === 409 && taken.body.code === "channel_taken", JSON.stringify(taken.body));
+  await admin.from("groups").delete().eq("id", otherGroupId);
+  otherGroupId = null;
+  check("webhook survives the channel attempts", (await asha(`/api/groups/${groupId}`)).body.slackConnected === true);
+  // The Disconnect button clears both in one request.
+  await admin.from("group_secrets").update({ slack_channel_id: takenId }).eq("group_id", groupId);
+  const cleared = await patchGroup(asha, { slackWebhookUrl: "", slackChannelId: "" });
+  const afterClear = (await admin.from("group_secrets").select("slack_webhook_url, slack_channel_id").eq("group_id", groupId).single()).data;
+  check("disconnect clears the webhook and the channel together", cleared.status === 200 && afterClear.slack_webhook_url === null && afterClear.slack_channel_id === null, JSON.stringify(afterClear));
+  await patchGroup(asha, { slackWebhookUrl: "https://hooks.slack.com/services/T0000/B0000/notARealHook" });
+
   const rebuilt = await asha(`/api/groups/${groupId}/build`, json({ date: firstShow }));
   check("owner can remake the first show", rebuilt.body.status === "ready" && rebuilt.body.reused === false);
 
@@ -256,12 +281,19 @@ try {
   // Team group: the next show gets a written summary. The Slack address is
   // fake, so the post fails, which must not stop the show.
   await patchGroup(asha, { type: "team" });
+  // Tie the group to a made-up channel behind the API's back, in Hindi,
+  // which no member listens in: the show must still be built in it, and a
+  // post Slack refuses must not stop the show or be recorded as sent.
+  await admin.from("group_secrets").update({ slack_channel_id: `C0E2E${run.toUpperCase()}` }).eq("group_id", groupId);
+  check("the owner picks the channel's language", (await patchGroup(asha, { slackLang: "hi-IN" })).status === 200 && (await asha(`/api/groups/${groupId}`)).body.slackChannel === true);
   const teamNote = await asha(`/api/groups/${groupId}/notes`, note());
   const teamCat = (await admin.from("notes").select("category").eq("group_id", groupId).order("created_at", { ascending: false }).limit(1)).data[0].category;
   check("a team note is sorted into a stand-up category", teamNote.status === 200 && ["done", "doing", "blocked", "decision"].includes(teamCat), teamCat);
   const teamBuilt = await asha(`/api/groups/${groupId}/build`, json({}));
   const teamShow = (await asha(`/api/groups/${groupId}/show`)).body.show;
   check("a team show carries a written summary", teamBuilt.body.status === "ready" && typeof teamShow.summary === "string" && teamShow.summary.includes("update for"), JSON.stringify(teamBuilt.body));
+  const teamLangs = ((await admin.from("episode_variants").select("language").eq("episode_id", teamBuilt.body.episodeId)).data ?? []).map((v) => v.language);
+  check("the show is also built in the channel's language", teamLangs.includes("hi-IN") && teamLangs.length === 3, teamLangs.join(","));
   const posted = (await admin.from("episodes").select("summary_posted_at").eq("id", teamBuilt.body.episodeId).single()).data;
   check("a failed Slack post is not recorded as posted", posted.summary_posted_at === null);
 } catch (err) {
@@ -274,6 +306,7 @@ try {
     if (paths.length) await admin.storage.from("audio").remove(paths);
     await admin.from("groups").delete().eq("id", groupId);
   }
+  if (otherGroupId) await admin.from("groups").delete().eq("id", otherGroupId);
   for (const id of users) await admin.auth.admin.deleteUser(id);
   console.log(failed ? `${failed} FAILED` : "all passed", "· cleaned up");
   process.exit(failed ? 1 : 0);
