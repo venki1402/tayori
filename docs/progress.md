@@ -2,6 +2,61 @@
 
 Updated 27 Dec 2026, phase 5 done: a team group posted its summary to a real Slack channel.
 Earlier shows, two-way Slack and the code review fixes are merged into local `main` (worktree `../tayori-review`). NOT pushed, NOT deployed, review migration NOT pushed.
+Hear a demo is built on branch `feat/demo` (worktree `../tayori-demo`), verified in mock mode only. NOT merged, NOT deployed, live seed NOT run.
+
+## Hear a demo (`feat/demo`, 27 Dec)
+
+Built: `scripts/seed-demo.ts` and `scripts/demo-content.ts` (three template
+groups, 36 notes in 11 languages), `lib/server/demo.ts` (a private copy per
+visitor), `POST /api/demo`, the home page section, "Listen in" on the play
+screen for copies, and the name question before a guest's first note. D31.
+
+Verified by running, all in mock mode:
+- 150 unit tests pass, 9 of them new (`tests/unit/demo.test.ts`). The 10
+  dictionary coverage tests fail as they do on `main`: the 11 lines the
+  archive and Slack branches added are still untranslated. The 13 lines
+  this branch added are in all ten languages.
+- Lint, typecheck and a production build.
+- `scripts/seed-demo.ts` twice: the first run made 36 notes and 9 shows in
+  86 s, the second changed nothing in 6 s. `--delete` listed, then removed,
+  everything; no demo group or seeded person is left in the database.
+- `scripts/e2e-demo-mock.mjs` against a local server: 32 checks. One tap
+  gives a copy in 0.8 s and its show in 0.3 s; listening needs no note; the
+  language switch; another visitor is refused; 3 notes then a refusal; the
+  visitor closes the show and is in it; one language; 2 builds then a
+  refusal; the template is untouched.
+- `scripts/e2e-mock.mjs` still passes on this branch.
+- Migration `20261227100000_demo.sql` is applied to the database.
+
+NOT verified:
+- Any of the new screens in a browser or on a phone.
+- Anything live: the seed, how the 12 member voices sound, whether Saaras
+  hears each written note as its language, what the shows sound like.
+- The wording of the notes and of the 13 interface lines, by a speaker.
+- That the schedule skips templates and copies: by reading the query only.
+- `pnpm test:rls` was not run (it passes only after the review's second
+  migration). The copy adds no policy; it relies on the membership rule.
+
+To ship, after `main` is pushed and deployed with the review steps below:
+1. Merge `feat/demo` into `main`, push, wait for the deploy. Until then the
+   home page shows no demo section: it lists only templates marked ready.
+2. Developer: read the Telugu and Hindi notes in `scripts/demo-content.ts`
+   (English beside each), and click through one copy in mock mode.
+3. Raise `SARVAM_DAILY_CAP_INR` on Vercel for seeding day: the seed and
+   the site count the same `usage_log`, and ₹65 is more than the ₹50 cap.
+4. `ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/seed-demo.ts --live --cap=150`.
+   About ₹65, stops at ₹90. If it stops, run it again; it carries on.
+
+Known problems:
+- Before step 1 is deployed, the deployed schedule does not know about
+  copies. A copy left in the database overnight has waiting notes dated the
+  next day, and the 06:00 run would build it LIVE. After any local mock
+  test, run `pnpm dlx tsx scripts/seed-demo.ts --delete --yes` the same day.
+- A friend invited into a copy gets the show in the owner's language only.
+- Copies are never removed on their own. `--delete --live` removes the
+  live templates and every copy; there is no command for copies alone.
+- The friends' and team's shows fall back to another language for a visitor
+  outside English, Hindi and Telugu, with a line saying so.
 
 ## Done
 

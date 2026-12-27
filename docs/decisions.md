@@ -464,3 +464,51 @@ developer approved fixing them.
   count-then-insert; the scheduler's note query is unpaged; a scheduled
   build that failed twice needs the owner, and the screen has no button
   for it; the live test scripts print gists and clip text.
+
+## D31. Hear a demo: a private copy per visitor (27 Dec 2026)
+
+The developer proposed a shared demo group that each visitor joins, with
+their note going into the next show. Challenged in the plan; the developer
+approved the alternative ("go ahead" on the plan and its recommendations).
+
+- Options: (a) visitors join one shared group; (b) the same with a guest
+  role, a pinned show and a row-level security exception; (c) each visitor
+  gets a private copy of a seeded template. Chosen: (c).
+- Why not (a): the 13th visitor is refused (`MAX_MEMBERS_PER_GROUP`);
+  every visitor counts in the streak, "who we missed" and the group's three
+  languages; the next 06:00 build replaces the seeded show with strangers'
+  notes; under D28 a newcomer sees one show, not three; and a judge who
+  records hears nothing until the next morning.
+- What (c) costs: `planCopy` and about 30 inserted rows per copy. No Sarvam
+  call. What would prove it wrong: copies piling up faster than
+  `seed-demo.ts --delete` is run, or judges wanting to hear each other.
+- A visitor's own show is made in one language, theirs, and the schedule
+  never builds a copy. Rejected: letting the 06:00 schedule build copies,
+  which pays for shows nobody comes back to hear.
+- Limits: 3 notes per show and 2 builds per copy; 25 visitor-built shows a
+  day across the site (about ₹60); 300 copies a day. The per-copy numbers
+  are bypassed by clearing the browser, so the site-wide ones are the real
+  bound.
+- The seed runs on the developer's machine and calls `processNote` and
+  `buildEpisode` directly. Rejected: sending notes through the deployed
+  site as `e2e-live-languages.ts` does, which cannot set a show's date
+  (three closes give today, +1 and +2) and caps a show at three languages.
+- Template dates are fixed in January 2026, outside the schedule's
+  three-day lookback, so even code that does not know about templates will
+  not build their waiting notes. Copies are re-dated when they are made.
+- The 36 notes are written by hand in their own languages in
+  `scripts/demo-content.ts`, not translated by Mayura: free, the same text
+  every run so the speech cache makes a second run cost nothing, and less
+  stiff. Nobody who speaks most of these languages has read them.
+- Languages: the family's newest show in all 11 (asked for: ten); the
+  friends' and team's newest in English, Hindi and Telugu; the six earlier
+  shows in English only. Estimated ₹65 by the script. More languages on the
+  other shows cost about ₹2.30 each.
+- The 13 new interface lines were written by hand in the ten other
+  languages instead of regenerating the dictionaries (about ₹1). Not
+  reviewed by a speaker.
+- The migration is numbered `20261227100000`, before the two review
+  migrations that were still waiting for their deploy order, and was pushed
+  on its own from a temporary folder holding only applied files plus this
+  one. The developer approved the push.
+

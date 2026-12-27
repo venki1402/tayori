@@ -58,6 +58,8 @@ user.
 | `GET /api/groups/<id>/notes/<note>/text` | member | Clip text in my language |
 | `POST /api/groups/<id>/show/mp3` | member who may play it | The show in my language as one MP3 file; takes the same `?date=` |
 | `POST /api/cron/build-due` | `CRON_SECRET` | Build shows whose cut-off passed |
+| `GET /api/demo` | anyone | Which demos exist |
+| `POST /api/demo` | signed in | My private copy of a demo group |
 
 ## A note, end to end: `POST /api/groups/<id>/notes`
 
@@ -296,6 +298,53 @@ channel or post a disguised link.
 (`lib/server/show.ts`): a member locked out by give-to-get gets nothing.
 It downloads the segments, joins them with ffmpeg and keeps the file in
 storage (`episode_variants.mp3_path`) for the next request.
+
+## Hear a demo
+
+A visitor to the home page can hear a finished show with one tap and no
+recording. Two kinds of group make that work.
+
+- **Template groups** are made once by `scripts/seed-demo.ts`: family,
+  friends and team, four seeded people each, three finished shows and three
+  notes left waiting. `groups.demo_key` marks them. Nobody visits them, the
+  schedule never builds them, and their dates are fixed in January 2026.
+- **A copy** is what a visitor gets: a private group they own, marked by
+  `groups.demo_source`. `lib/server/demo.ts` `planCopy()` turns the
+  template's rows into new rows that point at the same audio files, so a
+  copy makes no Sarvam call. Dates move so the newest show is always the
+  day before the open one. Copied notes and shows carry `copied_from`.
+
+```
+tap "Hear a family's show"            components/groups-screen.tsx
+  ensureSession()                     anonymous account, as for an invite
+  POST /api/demo { kind, lang }       app/api/demo/route.ts
+    no profile -> "Guest", listening in the browser's language
+    copyDemo()                        the copy they already have, or:
+      read the template (6 queries), planCopy(), insert the rows
+  /g/<copy>/play                      the latest show, in their language
+```
+
+What a visitor can then do, and what bounds it (`lib/limits.ts`):
+
+| Action | Rule | Bound |
+| --- | --- | --- |
+| Listen | Give-to-get is off in a copy | No Sarvam call |
+| Switch language | "Listen in" on the play screen changes their listening language | The family's newest show has all 11; others fall back |
+| Read a clip | Translations are stored on the original note and shared by every copy | Each clip is translated once per language, ever |
+| Send a note | Asked for a name and speaking language first (`guest-gate.tsx`) | 3 notes per show |
+| Make the next show | They are the owner, so "close it now" works; one language, theirs | 2 builds per copy, 25 a day across the site |
+| Wait for 06:00 | Nothing: `/api/cron/build-due` skips templates and copies | Nothing |
+
+A visitor who clears their browser is a new person, so the per-copy numbers
+are a courtesy. The site-wide 25 a day and the daily cap are the bounds.
+
+A copy's open show is the one its waiting notes are in, even after the
+cut-off passes (`lib/server/group.ts`), because nothing builds it but the
+visitor.
+
+`seed-demo.ts --delete` removes templates, every copy, the audio of
+original notes (visitors' included) and the seeded people. It keeps the
+speech cache.
 
 ## Errors and interface text
 

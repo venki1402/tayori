@@ -69,7 +69,8 @@ export function planCopy(
     { group_id: groupId, user_id: input.visitorId, role: "owner", joined_at: joinedAt, missed_mention_paused: true },
     ...template.members
       .filter((m) => m.user_id !== input.visitorId)
-      .map((m) => ({ group_id: groupId, user_id: m.user_id, role: "member", joined_at: joinedAt })),
+      // Every row carries every column: rows inserted together share one column list.
+      .map((m) => ({ group_id: groupId, user_id: m.user_id, role: "member", joined_at: joinedAt, missed_mention_paused: false })),
   ];
 
   // The newest show was "built" an hour ago, the one before it a day

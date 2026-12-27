@@ -108,6 +108,15 @@ security), pnpm.
   `scripts/e2e-live-languages.ts https://<site>` takes all 11 languages
   through speaking and listening and rewrites `docs/languages.md`, for
   about ₹19.
+- `pnpm dlx tsx scripts/seed-demo.ts`: seed the three demo groups in MOCK
+  mode (free, keyed `mock-...`, never offered on the live site). Then
+  `node scripts/e2e-demo-mock.mjs http://localhost:3111` checks "Hear a
+  demo" against a local mock server. Remove the mock data the same day with
+  `pnpm dlx tsx scripts/seed-demo.ts --delete --yes`.
+- `ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/seed-demo.ts --live --cap=150`:
+  the same seed LIVE. About ₹65, stops at ₹90, safe to run again. Ask
+  before running it. `--delete --live --yes` removes the live demo groups
+  and every visitor's copy.
 - `ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/gen-i18n.ts`: regenerate the interface dictionaries
   in `lib/i18n/locales/` with Sarvam 105B after changing `lib/i18n/en.ts`.
   Live, about ₹1. Ask first.

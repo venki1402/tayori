@@ -90,6 +90,9 @@ describe("a visitor's copy of a demo group", () => {
     expect(afterCutoff.memberships.map((m) => [m.user_id, m.role])).toEqual([
       ["visitor", "owner"], ["asha", "member"], ["ravi", "member"],
     ]);
+    // Rows written in one insert must all name the same columns.
+    const columns = afterCutoff.memberships.map((m) => Object.keys(m).sort().join());
+    expect(new Set(columns).size).toBe(1);
     // The host never says the visitor was missed.
     expect(afterCutoff.memberships[0]!.missed_mention_paused).toBe(true);
   });
