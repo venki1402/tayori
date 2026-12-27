@@ -24,5 +24,6 @@ export type Group = {
     failReason: string | null;
   };
   latestShowDate: string | null;
+  earlierShows: number;
   members: Member[];
 };

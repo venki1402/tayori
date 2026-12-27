@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLang } from "@/components/i18n";
 import { Recorder, type SendResult } from "@/components/recorder";
@@ -18,10 +18,12 @@ type Segment =
 
 type Show =
   /** Give-to-get: nothing but the date until this member has sent a note. */
-  | { date: string; locked: true }
+  | { date: string; locked: true; latest: true }
   | {
       date: string;
       locked: false;
+      /** False for a show opened from "Earlier shows". */
+      latest: boolean;
       lang: string;
       inMyLanguage: boolean;
       rebuildsLeft: number;
@@ -30,9 +32,19 @@ type Show =
       segments: Segment[];
     };
 
-/** The latest show, and for the owner, closing the next one early. */
+/**
+ * The latest show, or with ?date= an earlier one. Each show gets a player
+ * of its own, so nothing is left playing when the member moves between them.
+ */
 export function PlayScreen() {
+  const wanted = useSearchParams().get("date") ?? undefined;
+  return <Player key={wanted ?? "latest"} wanted={wanted} />;
+}
+
+/** One show, and for the owner on the latest one, closing the next early. */
+function Player({ wanted }: { wanted?: string }) {
   const { id } = useParams<{ id: string }>();
+  const query = wanted ? `?date=${encodeURIComponent(wanted)}` : "";
   const { t, date, problem } = useLang();
   const [show, setShow] = useState<Show | null | undefined>(undefined);
   const [group, setGroup] = useState<Group | null>(null);
@@ -50,7 +62,7 @@ export function PlayScreen() {
   const load = useCallback(async () => {
     try {
       const [s, g] = await Promise.all([
-        api<{ show: Show | null }>(`/api/groups/${id}/show`),
+        api<{ show: Show | null }>(`/api/groups/${id}/show${query}`),
         api<Group>(`/api/groups/${id}`),
       ]);
       setShow(s.show);
@@ -109,7 +121,7 @@ export function PlayScreen() {
     setPreparing(true);
     setError(null);
     try {
-      const file = await api<{ url: string }>(`/api/groups/${id}/show/mp3`, { method: "POST" });
+      const file = await api<{ url: string }>(`/api/groups/${id}/show/mp3${query}`, { method: "POST" });
       window.location.href = file.url;
     } catch (err) {
       setError(problem(err));
@@ -155,9 +167,28 @@ export function PlayScreen() {
     }
   }
 
-  if (show === undefined || !group) return error ? <Notice>{error}</Notice> : <p>{t("app.loading")}</p>;
+  if (show === undefined || !group) {
+    if (!error) return <p>{t("app.loading")}</p>;
+    // For example a day that has no show for this member.
+    return (
+      <div className="flex flex-col gap-6">
+        <Notice>{error}</Notice>
+        {wanted ? (
+          <Link href={`/g/${id}/play`} className={linkButton}>
+            {t("play.latest")}
+          </Link>
+        ) : null}
+        <Link href={`/g/${id}`} className={linkButton}>
+          {t("app.back_record")}
+        </Link>
+      </div>
+    );
+  }
 
   const next = group.openShow;
+  // An earlier show is for listening: no voice reply (it would air days
+  // after what it answers), no remake, no closing the next show from here.
+  const earlier = !!open && !open.latest;
   const canClose = group.role === "owner" && next.noteCount > 0 && next.status !== "building";
   const languageName = LANGUAGES.find((l) => l.code === open?.lang)?.name ?? open?.lang ?? "";
   const failKey = `err.${next.failReason}`;
@@ -205,7 +236,7 @@ export function PlayScreen() {
                     </button>
                   )
                 ) : null}
-                {s.type === "clip" ? (
+                {s.type === "clip" && !earlier ? (
                   replyingTo === s.noteId ? (
                     <div className="border-t-2 border-border p-4">
                       <p className="mb-3">{t("play.reply_note", { name: s.speaker })}</p>
@@ -251,7 +282,7 @@ export function PlayScreen() {
       ) : null}
       {error ? <Notice>{error}</Notice> : null}
 
-      {group.role === "owner" ? (
+      {group.role === "owner" && !earlier ? (
         <div className={`${panel} flex flex-col gap-3 p-4`}>
           <p>
             {next.noteCount === 1
@@ -271,6 +302,16 @@ export function PlayScreen() {
         </div>
       ) : null}
 
+      {earlier ? (
+        <Link href={`/g/${id}/play`} className={linkButton}>
+          {t("play.latest")}
+        </Link>
+      ) : null}
+      {group.earlierShows > 0 ? (
+        <Link href={`/g/${id}/shows`} className={linkButton}>
+          {t("group.earlier")}
+        </Link>
+      ) : null}
       <Link href={`/g/${id}`} className={linkButton}>
         {t("app.back_record")}
       </Link>

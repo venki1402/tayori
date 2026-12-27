@@ -213,6 +213,46 @@ try {
   const again = await (await cron(process.env.CRON_SECRET)).json();
   check("a second run finds nothing to do for it", !JSON.stringify(again).includes("error") && again.due === kicked.due - 1, JSON.stringify(again));
 
+  // Earlier shows. The scheduled show is now the latest; the first show is
+  // an earlier one. Dan joined between the two and has never sent a note.
+  const showAt = (who, day) => who(`/api/groups/${groupId}/show?date=${day}`);
+  const mp3At = (who, day) => who(`/api/groups/${groupId}/show/mp3?date=${day}`, { method: "POST" });
+  const danList = (await dan(`/api/groups/${groupId}/shows`)).body;
+  check("the list has the latest show and the one before it", danList.latest === past && JSON.stringify(danList.earlier) === JSON.stringify([firstShow]), JSON.stringify(danList));
+  check("home counts the earlier shows", (await dan(`/api/groups/${groupId}`)).body.earlierShows === 1);
+  check("the latest show is locked for someone who gave nothing", (await dan(`/api/groups/${groupId}/show`)).body.show?.locked === true);
+  const byDate = (await showAt(dan, past)).body.show;
+  check("asking for the latest show by its date does not get round the lock", byDate?.locked === true && byDate.segments === undefined);
+  check("and neither does the MP3", (await mp3At(dan, past)).status === 409 && (await dan(`/api/groups/${groupId}/show/mp3`, { method: "POST" })).status === 409);
+  const old = (await showAt(dan, firstShow)).body.show;
+  check("an earlier show is open to a member who gave nothing", old?.locked === false && old.latest === false && old.date === firstShow && old.segments.some((s) => s.type === "clip"));
+  const oldMedia = old ? await fetch(old.segments[0].url) : null;
+  check("its audio plays", oldMedia?.status === 200);
+  const oldFile = await mp3At(dan, firstShow);
+  const oldMp3 = oldFile.body.url ? await fetch(oldFile.body.url) : null;
+  check("an earlier show downloads as one MP3", oldFile.status === 200 && oldMp3?.status === 200 && oldMp3.headers.get("content-type") === "audio/mpeg");
+  const ownerOld = (await showAt(asha, firstShow)).body.show;
+  const ownerNew = (await asha(`/api/groups/${groupId}/show`)).body.show;
+  check("only the latest show can be remade", ownerOld?.rebuildsLeft === 0 && ownerNew?.date === past && ownerNew.latest === true && ownerNew.rebuildsLeft > 0, `${ownerOld?.rebuildsLeft} ${ownerNew?.rebuildsLeft}`);
+
+  // Remaking an older show must not turn it into the latest one.
+  const remadeOld = await asha(`/api/groups/${groupId}/build`, json({ date: firstShow }));
+  const afterRemake = (await dan(`/api/groups/${groupId}/shows`)).body;
+  check("remaking an earlier show leaves the latest one where it was", remadeOld.body.status === "ready" && afterRemake.latest === past && afterRemake.earlier[0] === firstShow && (await dan(`/api/groups/${groupId}/show`)).body.show?.locked === true, JSON.stringify(afterRemake));
+
+  // Fay joins now: she gets the latest show, and nothing from before it.
+  const fay = await member("f");
+  await fay("/api/profile", json({ name: "Fay", speakLang: "en-IN", listenLang: "en-IN" }));
+  await fay("/api/groups/join", json({ code }));
+  const fayList = (await fay(`/api/groups/${groupId}/shows`)).body;
+  check("a newcomer is offered the latest show and no earlier ones", fayList.latest === past && fayList.earlier.length === 0 && (await fay(`/api/groups/${groupId}`)).body.earlierShows === 0, JSON.stringify(fayList));
+  check("a newcomer can hear the latest show", (await fay(`/api/groups/${groupId}/show`)).body.show?.locked === false);
+  const hidden = await showAt(fay, firstShow);
+  check("a show from before she joined is not there for her", hidden.status === 404 && hidden.body.code === "show_not_found" && (await mp3At(fay, firstShow)).status === 404);
+  check("a day with no show answers the same way", (await showAt(asha, "2020-01-01")).status === 404 && (await showAt(asha, "2020-01-01")).body.code === "show_not_found");
+  check("something that is not a date is refused", (await showAt(asha, "yesterday")).status === 400 && (await mp3At(asha, "2026-13-45")).status === 400);
+  check("an outsider gets nothing by date or from the list", (await showAt(outsider, firstShow)).status === 404 && (await outsider(`/api/groups/${groupId}/shows`)).status === 404 && (await mp3At(outsider, firstShow)).status === 404);
+
   // Team group: the next show gets a written summary. The Slack address is
   // fake, so the post fails, which must not stop the show.
   await patchGroup(asha, { type: "team" });

@@ -2,6 +2,8 @@
 
 Updated 27 Dec 2026, phase 5 done: a team group posted its summary to a real Slack channel.
 
+Earlier shows were added on branch `feat/archive` (not merged, not pushed).
+
 ## Done
 
 - Orientation and decisions D1 to D17.
@@ -31,8 +33,18 @@ Updated 27 Dec 2026, phase 5 done: a team group posted its summary to a real Sla
 
 ## Next
 
-1. In progress in separate sessions: two-way Slack (branch `feat/slack`),
-   earlier shows (branch `feat/archive`), and a read-only code review.
+0. Earlier shows (`feat/archive`), before merging:
+   - Regenerate the dictionaries after midnight IST (today's cap is spent):
+     `ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/gen-i18n.ts`. Five new lines
+     show in English in the other ten languages until then.
+   - Developer: open `/g/<id>/shows` and an earlier show on a phone. No
+     screen of this change has been opened in a browser.
+   - Branch `tayori-slack` has a migration numbered before the archive one
+     (`20261227060000` against `20261227070000`, already applied), so its
+     push needs `supabase db push --include-all`.
+
+1. In progress in separate sessions: two-way Slack (branch `feat/slack`)
+   and a read-only code review.
 2. Developer: click through every screen once (all were rewritten for
    interface languages) and read the Telugu and Hindi wording.
 3. Phase 6 plan: demo groups, README, video, submission.
@@ -146,6 +158,20 @@ Updated 27 Dec 2026, phase 5 done: a team group posted its summary to a real Sla
   wording of the ten generated interface languages.
 - Spend after phase 5: about ₹56. 27 Dec alone reached the ₹50 daily cap,
   so no more live calls work until midnight IST.
+
+- Earlier shows, verified by running: typecheck, lint, build, 136 unit
+  tests, 8 row-level security tests (pre-join shows hidden, the grace show
+  and later ones visible, variants and listens follow), and
+  `scripts/e2e-mock.mjs` with 16 new checks (list, lock on the latest by
+  date, an earlier show open to a member who gave nothing, MP3 by date,
+  newcomer boundary, bad dates, outsider). Both new pages answer 200.
+- Earlier shows, not verified: any screen in a browser; the deployed site;
+  the five new lines in the ten other languages.
+- The archive migration was first applied under version `20261227060000`,
+  which another branch also uses; the history was repaired to
+  `20261227070000`. The database itself was changed once.
+- `scripts/e2e-mock.mjs` assumes port 3111 is the server you started. If
+  another worktree's server holds the port, it tests that one instead.
 
 ## Corrections to CLAUDE.md facts
 

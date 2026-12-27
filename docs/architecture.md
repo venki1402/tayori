@@ -1,6 +1,6 @@
 # Architecture
 
-How the system works now. Updated at the end of phase 4 (27 Dec 2026).
+How the system works now. Updated after earlier shows were added (27 Dec 2026).
 
 ## The shape
 
@@ -25,7 +25,8 @@ localStorage                      lib/server/auth.ts  ---------> verifies the to
 | `/new` | `new-group-screen` | Create group (needs the creation code) |
 | `/join/<invite code>` | `join-screen` | Continue, then name and languages |
 | `/g/<id>` | `group-home` | Record a note |
-| `/g/<id>/play` | `play-screen` | Play the latest show; owner can close the next one |
+| `/g/<id>/play` | `play-screen` | Play the latest show, or with `?date=` an earlier one; owner can close the next one |
+| `/g/<id>/shows` | `shows-screen` | Open one of the earlier shows |
 | `/g/<id>/settings` | `settings-screen` | Copy invite link |
 
 ## Who you are
@@ -52,9 +53,10 @@ user.
 | `PATCH /api/groups/<id>/me` | member | Whether the host may say I was missed |
 | `POST /api/groups/<id>/notes` | member | Send a note, or a voice reply to a clip |
 | `POST /api/groups/<id>/build` | owner | Close the open show now, or remake one |
-| `GET /api/groups/<id>/show` | member | Latest show in my listening language, or "locked" under give-to-get |
+| `GET /api/groups/<id>/show` | member | Latest show in my listening language, or "locked" under give-to-get. `?date=YYYY-MM-DD` gives an earlier one |
+| `GET /api/groups/<id>/shows` | member | Dates of the latest show and the earlier ones I can open |
 | `GET /api/groups/<id>/notes/<note>/text` | member | Clip text in my language |
-| `GET /api/groups/<id>/show/mp3` | member who may play it | The show in my language as one MP3 file |
+| `POST /api/groups/<id>/show/mp3` | member who may play it | The show in my language as one MP3 file; takes the same `?date=` |
 | `POST /api/cron/build-due` | `CRON_SECRET` | Build shows whose cut-off passed |
 
 ## A note, end to end: `POST /api/groups/<id>/notes`
@@ -117,13 +119,44 @@ shows afterwards.
 
 ## Listening
 
-`GET /api/groups/<id>/show` reads the latest ready episode and its variants
-as the member, picks the member's listening language, and swaps each storage
-path for a one-hour signed link. Before any link is made it applies
-give-to-get: a member who has not sent a note gets `locked: true` and
-nothing else. The player uses one audio element and moves
+`GET /api/groups/<id>/show` reads a ready episode and its variants as the
+member, picks the member's listening language, and swaps each storage path
+for a one-hour signed link. Before any link is made it applies give-to-get
+to the latest show: a member who has not sent a note gets `locked: true`
+and nothing else. The player uses one audio element and moves
 to the next segment when the current one ends. "Read what X said" fetches
 the clip's words, translated by Mayura if the note is in another language.
+
+## Earlier shows
+
+A member can go back through the latest show and the 7 before it. Three
+things decide what they get, in this order:
+
+```
+1. Row-level security      private.can_see_show(group, created_at):
+   (the database)          shows built since I joined, plus the one that
+                           was the latest when I joined. Nothing older.
+2. lib/server/show.ts      visibleShows(): the newest 8 ready shows, read
+   visibleShows()          as the member, newest first by created_at.
+3. lib/pipeline/           pickShow(): no date = the first; a date = the
+   engagement.ts           show on it, or nothing. "Latest" is its place
+                           in the list, never whether a date was sent.
+                           canPlay(): give-to-get for the latest show;
+                           an earlier show is always open.
+```
+
+A date that is outside the window, not built, or from before the member
+joined gets the same 404 (`show_not_found`). `showFor()` is the one
+function the player and the MP3 download both call, so they cannot
+disagree. An earlier show has no voice reply, no remake and no owner panel.
+
+"Latest" means first built most recently. A remake changes `updated_at`
+but not `created_at`, so it cannot change which show is the latest.
+
+Limits, known and accepted (D28): the join boundary covers shows, not
+`notes`, so old transcripts are still readable by a member who queries the
+database directly. Give-to-get is applied by the server only; the manifest
+text of a locked show is readable the same way, its audio is not.
 
 ## The Sarvam wrapper (`lib/sarvam/`)
 
@@ -169,6 +202,9 @@ Schema lives in `supabase/migrations/`. Tables: `profiles`, `groups`,
 - Row-level security is on for every table.
 - Signed-in members can only select, and only rows of groups they belong
   to. The check is `private.is_member(group_id)`.
+- `episodes`, `episode_variants` and `listens` are narrower: only shows
+  built since the member joined, plus the latest one from before
+  (`private.can_see_show`).
 - `group_secrets`, `tts_cache`, `usage_log` and `prompt_translations` have
   no policy, so only the server can touch them.
 - A note Prism withheld is readable only by its sender.
@@ -225,7 +261,7 @@ Every failing endpoint answers `{ error, code }` (`lib/api-errors.ts`).
 The browser shows the line for the code in the member's listening language
 and falls back to the English `error` text.
 
-All interface text lives in `lib/i18n/en.ts` (125 lines). The other ten
+All interface text lives in `lib/i18n/en.ts` (130 lines). The other ten
 languages are JSON files in `lib/i18n/locales/`, written by Sarvam 105B
 with `scripts/gen-i18n.ts` and checked in. A unit test fails if a language
 is missing a line or loses a `{placeholder}`. Nothing is translated at run
