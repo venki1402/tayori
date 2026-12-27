@@ -12,7 +12,7 @@ visitor), `POST /api/demo`, the home page section, "Listen in" on the play
 screen for copies, and the name question before a guest's first note. D31.
 
 Verified by running, all in mock mode:
-- 150 unit tests pass, 9 of them new (`tests/unit/demo.test.ts`). The 10
+- 149 unit tests pass, 9 of them new (`tests/unit/demo.test.ts`). The 10
   dictionary coverage tests fail as they do on `main`: the 11 lines the
   archive and Slack branches added are still untranslated. The 13 lines
   this branch added are in all ten languages.
