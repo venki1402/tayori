@@ -157,6 +157,14 @@ Code review fixes are on branch `fix/review` (worktree `../tayori-review`), NOT 
   either the player says there is no show (database first) or every live
   Sarvam call fails (code first). Database first is the milder one. Then
   run `pnpm test:rls`.
+- Before merging `fix/review`: `feat/archive` and `feat/slack` both rewrite
+  `lib/server/show.ts` and read `episode_variants` as the member, which the
+  new migration forbids. Merge those two first, then bring `fix/review` on
+  top and move their content reads to the server key, let clip text follow
+  "a show this member may play" (not only the latest), and escape the text
+  on every new Slack post path.
+- Stuck builds: the scheduler retries a dead build once. A second death, or
+  a remake that dies, still stays "building" until the owner rebuilds.
 - Not verified: that Postgres accepts the column grants together with the
   existing policies on `notes` and `episodes`. Every column the policies
   and the routes use is granted, but it has not been run.
