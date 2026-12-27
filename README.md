@@ -139,8 +139,9 @@ curl http://localhost:3111/api/health
 # {"ffmpeg":"...","sarvamMock":true}
 ```
 
-http://localhost:3111 now shows the home screen. Creating or joining a group
-needs a database, which is the next part.
+The pages are served at http://localhost:3111, but every screen needs a
+database to do anything, which is the next part. Until then the data
+endpoints answer 500 ("Supabase environment variables are not set").
 
 ### 2. Run the whole app on your own Supabase project
 
@@ -206,12 +207,15 @@ Needs a free [Supabase](https://supabase.com) account and the
 
 Set `SARVAM_API_KEY` and `SARVAM_MOCK=0` in `.env.local`. Live calls are
 refused unless `SARVAM_DAILY_CAP_INR` is set, and stop for the day once that
-many rupees are logged in the `usage_log` table. A show of two notes in two
-languages cost about ₹2.50 in the live test runs; host speech is most of it.
+many rupees are logged in the `usage_log` table. The estimate from Sarvam's
+list prices is about ₹6.50 for a show of five notes in two languages; host
+speech is about 80% of it.
 
 ### What was checked
 
-Part 1 was run exactly as written from a fresh clone on 27 Dec 2026. Parts 2
-and 3 were not re-run from scratch for this README: they describe how the
-existing project was set up, and creating a second Supabase project to prove
-them was out of scope.
+Part 1 was run as written from a fresh clone on 27 Dec 2026 (macOS, Node
+24.16), on a machine that already had the packages and the ffmpeg binary in
+pnpm's cache, so the downloads themselves were not exercised. The command
+that makes `note.webm` was run too. The rest of parts 2 and 3 was not re-run
+from scratch for this README: it describes how the existing project was set
+up, and no second Supabase project was created to prove it.
