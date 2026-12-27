@@ -20,11 +20,17 @@ Verified by running, all in mock mode:
 - `scripts/seed-demo.ts` twice: the first run made 36 notes and 9 shows in
   86 s, the second changed nothing in 6 s. `--delete` listed, then removed,
   everything; no demo group or seeded person is left in the database.
-- `scripts/e2e-demo-mock.mjs` against a local server: 32 checks. One tap
+- `scripts/e2e-demo-mock.mjs` against a local server: 34 checks. One tap
   gives a copy in 0.8 s and its show in 0.3 s; listening needs no note; the
   language switch; another visitor is refused; 3 notes then a refusal; the
   visitor closes the show and is in it; one language; 2 builds then a
-  refusal; the template is untouched.
+  refusal; the schedule leaves an overdue copy alone; the template is
+  untouched.
+- Stopping and carrying on, by breaking the mock data: a show marked
+  failed with 4 of its 11 languages removed and its build count at the
+  limit was finished by building only those 4 (the other 7 kept their
+  timestamps); a note marked withheld stopped its group before any show
+  was built, and `--redo-notes` remade that one note and nothing else.
 - `scripts/e2e-mock.mjs` still passes on this branch.
 - Migration `20261227100000_demo.sql` is applied to the database.
 
@@ -33,7 +39,10 @@ NOT verified:
 - Anything live: the seed, how the 12 member voices sound, whether Saaras
   hears each written note as its language, what the shows sound like.
 - The wording of the notes and of the 13 interface lines, by a speaker.
-- That the schedule skips templates and copies: by reading the query only.
+- That the schedule skips a template: by reading the query only (their
+  dates are also outside its three-day lookback). Skipping a copy is checked.
+- That the live seed costs what is estimated. The script says ₹72; expect
+  ₹65 to ₹75. Host lines averaged 162 characters on 27 Dec.
 - `pnpm test:rls` was not run (it passes only after the review's second
   migration). The copy adds no policy; it relies on the membership rule.
 
@@ -43,11 +52,22 @@ To ship, after `main` is pushed and deployed with the review steps below:
 2. Developer: read the Telugu and Hindi notes in `scripts/demo-content.ts`
    (English beside each), and click through one copy in mock mode.
 3. Raise `SARVAM_DAILY_CAP_INR` on Vercel for seeding day: the seed and
-   the site count the same `usage_log`, and ₹65 is more than the ₹50 cap.
+   the site count the same `usage_log`, and ₹72 is more than the ₹50 cap.
 4. `ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/seed-demo.ts --live --cap=150`.
-   About ₹65, stops at ₹90. If it stops, run it again; it carries on.
+   About ₹72, stops at ₹90. If it stops, run it again; it carries on.
+   It needs `20261228010000_usage_total.sql` in the database first: every
+   live call sums the day's spend with that function, and fails before
+   spending anything without it.
+5. A visitor's own show costs about ₹3 (one note) to ₹4.50 (three), not
+   the ₹2.40 the limit of 25 a day was agreed on. 25 is ₹80 to ₹110 a
+   day; the ₹50 cap stops it first. Decide whether to lower
+   `DEMO_BUILDS_PER_DAY` (12 is about ₹40 to ₹55).
 
 Known problems:
+- The demo migration is in the database but its file is only on
+  `feat/demo`. Until this branch is merged, `supabase db push` from `main`
+  meets a remote version with no local file, as it already does for
+  `20261227090000`: copy the file in for the push, or merge first.
 - Before step 1 is deployed, the deployed schedule does not know about
   copies. A copy left in the database overnight has waiting notes dated the
   next day, and the 06:00 run would build it LIVE. After any local mock

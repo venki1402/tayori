@@ -15,6 +15,10 @@ export const STALE_BUILD_MS = 5 * 60 * 1000;
 export const DEMO_NOTES_PER_SHOW = 3;
 /** Shows a visitor may make in one copy, remakes included. */
 export const DEMO_BUILDS_PER_COPY = 2;
-/** Shows visitors may make across all copies in one day (India time). About ₹60. */
+/**
+ * Shows visitors may make across all copies in one day (India time). One
+ * costs about ₹3 with one note of the visitor's and up to ₹4.50 with three,
+ * so a full day is ₹80 to ₹110: the daily cap usually stops it first.
+ */
 export const DEMO_BUILDS_PER_DAY = 25;
 export const DEMO_COPIES_PER_DAY = 300;

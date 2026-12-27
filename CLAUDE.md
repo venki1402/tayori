@@ -114,7 +114,7 @@ security), pnpm.
   demo" against a local mock server. Remove the mock data the same day with
   `pnpm dlx tsx scripts/seed-demo.ts --delete --yes`.
 - `ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/seed-demo.ts --live --cap=150`:
-  the same seed LIVE. About ₹65, stops at ₹90, safe to run again. Ask
+  the same seed LIVE. About ₹72, stops at ₹90, safe to run again. Ask
   before running it. `--delete --live --yes` removes the live demo groups
   and every visitor's copy.
 - `ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/gen-i18n.ts`: regenerate the interface dictionaries

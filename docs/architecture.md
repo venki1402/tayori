@@ -342,6 +342,11 @@ A copy's open show is the one its waiting notes are in, even after the
 cut-off passes (`lib/server/group.ts`), because nothing builds it but the
 visitor.
 
+The seed checks every note before it pays for any show: a note Prism
+withheld, or one heard as the wrong language, stops that group, and
+`--redo-notes` remakes only such notes. A show that stopped half way is
+finished by building only its missing languages.
+
 `seed-demo.ts --delete` removes templates, every copy, the audio of
 original notes (visitors' included) and the seeded people. It keeps the
 speech cache.

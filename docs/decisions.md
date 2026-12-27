@@ -486,7 +486,9 @@ approved the alternative ("go ahead" on the plan and its recommendations).
   never builds a copy. Rejected: letting the 06:00 schedule build copies,
   which pays for shows nobody comes back to hear.
 - Limits: 3 notes per show and 2 builds per copy; 25 visitor-built shows a
-  day across the site (about ₹60); 300 copies a day. The per-copy numbers
+  day across the site; 300 copies a day. The plan priced 25 at about ₹60;
+  measured line lengths make it ₹80 to ₹110, above the ₹50 daily cap,
+  which therefore stops it first. Left at 25 for the developer to decide. The per-copy numbers
   are bypassed by clearing the browser, so the site-wide ones are the real
   bound.
 - The seed runs on the developer's machine and calls `processNote` and
@@ -502,7 +504,7 @@ approved the alternative ("go ahead" on the plan and its recommendations).
   stiff. Nobody who speaks most of these languages has read them.
 - Languages: the family's newest show in all 11 (asked for: ten); the
   friends' and team's newest in English, Hindi and Telugu; the six earlier
-  shows in English only. Estimated ₹65 by the script. More languages on the
+  shows in English only. Estimated ₹72 by the script (₹65 to ₹75). More languages on the
   other shows cost about ₹2.30 each.
 - The 13 new interface lines were written by hand in the ten other
   languages instead of regenerating the dictionaries (about ₹1). Not

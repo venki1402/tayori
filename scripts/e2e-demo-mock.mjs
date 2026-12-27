@@ -126,6 +126,20 @@ try {
   check("they get a copy of their own", theirs.status === 200 && theirs.body.id !== groupId);
   check("a visitor cannot read the template", (await a(`/api/groups/${template.id}`)).status === 404);
 
+  // ---- The schedule. The second visitor's copy is made to look overdue:
+  // its newest show is removed and its waiting notes moved onto that day,
+  // whose cut-off has passed. For an ordinary group the schedule would now
+  // build it (scripts/e2e-mock.mjs checks that). For a copy it must not.
+  const other = theirs.body.id;
+  const overdue = group.latestShowDate;
+  await admin.from("episodes").delete().eq("group_id", other).eq("show_date", overdue);
+  await admin.from("notes").update({ show_date: overdue }).eq("group_id", other).eq("show_date", group.openShow.date);
+  const cron = await fetch(`${base}/api/cron/build-due`, { method: "POST", headers: { authorization: `Bearer ${process.env.CRON_SECRET}` } });
+  check("the schedule runs", cron.status === 200, `${cron.status}`);
+  await new Promise((done) => setTimeout(done, 8000));
+  const snuck = await admin.from("episodes").select("id, status").eq("group_id", other).eq("show_date", overdue);
+  check("the schedule does not build a visitor's copy", (snuck.data ?? []).length === 0, JSON.stringify(snuck.data));
+
   // ---- Recording, and the limits.
   const bytes = await recording();
   const sent = [];

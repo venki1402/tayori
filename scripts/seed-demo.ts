@@ -10,8 +10,11 @@
 //
 //   Mock (default, free, tones instead of speech, groups keyed "mock-..."):
 //     pnpm dlx tsx scripts/seed-demo.ts
-//   Live (THIS SPENDS CREDITS, about ₹68; prints its estimate first):
+//   Live (THIS SPENDS CREDITS, about ₹72; prints its estimate first):
 //     ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/seed-demo.ts --live [--max-inr=90] [--cap=150]
+//   A note Prism withheld, or Saaras heard as another language, stops its
+//   group before any show is paid for. Change its text in demo-content.ts
+//   and add --redo-notes: only the notes with a problem are made again.
 //   Remove what a mock run made, or with --live what a live run made:
 //     pnpm dlx tsx scripts/seed-demo.ts --delete [--live] [--yes]
 //
@@ -38,6 +41,7 @@ const DELETE = has("--delete");
 process.env.SARVAM_MOCK = LIVE && !DELETE ? "0" : "1";
 if (option("cap")) process.env.SARVAM_DAILY_CAP_INR = option("cap");
 const MAX_INR = Number(option("max-inr") ?? 90);
+const REDO_NOTES = has("--redo-notes");
 const PREFIX = LIVE ? "" : "mock-";
 
 // Nothing here may wait for ever. Every request, to Supabase and to Sarvam,
@@ -101,8 +105,11 @@ function estimate(): { notes: number; variants: number; inr: number } {
     }
     for (const day of [1, 2, 3] as const) {
       const aired = group.notes.filter((n) => n.day === day).length;
-      // A greeting, a sign-off and two host lines per note, about 140 characters each, plus the script.
-      const perVariant = ((2 + 2 * aired) * 140 * 2) / 1000 + 0.04;
+      // A greeting, a sign-off and two host lines per note, plus the script.
+      // 160 characters a line: the 96 host lines of 27 Dec averaged 162, and
+      // most demo clips are in a language the listener lacks, which gets
+      // the longer line that says what was said.
+      const perVariant = ((2 + 2 * aired) * 160 * 2) / 1000 + 0.04;
       variants += group.languages[day].length;
       inr += group.languages[day].length * perVariant;
     }
@@ -223,13 +230,23 @@ async function seedGroup(group: DemoGroup, lib: Lib, guard: () => Promise<void>)
     const userId = memberId(group, member.slug);
     const showDate = dateOf(note.day);
     const label = `${member.name}, day ${note.day}`;
-    const existing = (await must("notes read", admin.from("notes").select("id, status, audio_path, clip_path").eq("group_id", groupId).eq("user_id", userId).eq("show_date", showDate))) ?? [];
+    const existing = (await must("notes read", admin.from("notes").select("id, status, audio_path, clip_path, language, safe_to_air").eq("group_id", groupId).eq("user_id", userId).eq("show_date", showDate))) ?? [];
+    // What is wrong with a finished note, if anything. Checked on every
+    // run, so a second run cannot build shows on a note the first run flagged.
+    const wrong = (n: { language: unknown; safe_to_air: unknown }): string | null =>
+      n.safe_to_air === false
+        ? `${key}: ${label} was withheld by Prism and would not air`
+        : LIVE && n.language !== member.lang
+          ? `${key}: ${label} was heard as ${n.language}, not ${member.lang}`
+          : null;
     const done = existing.find((n) => n.status === "transcribed");
-    if (done) {
+    const fault = done ? wrong(done) : null;
+    if (done && !(fault && REDO_NOTES)) {
       noteIds.set(`${note.who}:${note.day}`, done.id as string);
+      if (fault) problems.push(fault);
       continue;
     }
-    // A note that stopped half way is cleared out and made again.
+    // A note that stopped half way, or one being redone, is cleared out and made again.
     if (existing.length) {
       await removeFiles(existing.flatMap((n) => [n.audio_path, n.clip_path]).filter(Boolean) as string[]);
       await must("notes delete", admin.from("notes").delete().in("id", existing.map((n) => n.id)));
@@ -264,19 +281,35 @@ async function seedGroup(group: DemoGroup, lib: Lib, guard: () => Promise<void>)
     noteIds.set(`${note.who}:${note.day}`, result.noteId);
     const saved = await must("note read", admin.from("notes").select("language, safe_to_air, score, category, gist_en").eq("id", result.noteId).single());
     say(`note ${label}: heard ${saved!.language}, score ${saved!.score}, ${saved!.category}, clip ${result.clipSec.toFixed(1)} s${spoken.cached ? ", audio from cache" : ""} | ${saved!.gist_en}`);
-    if (LIVE && saved!.language !== member.lang) problems.push(`${key}: ${label} was heard as ${saved!.language}, not ${member.lang}`);
-    if (saved!.safe_to_air === false) problems.push(`${key}: ${label} was withheld by Prism and will not air`);
+    const madeWrong = wrong(saved!);
+    if (madeWrong) problems.push(madeWrong);
+  }
+
+  // A show built on a bad note has to be paid for again once the note is
+  // fixed, because a new script misses the speech cache. So no show is
+  // built for this group until every note is right.
+  if (problems.length) {
+    await must("ready flag", admin.from("groups").update({ settings: { ...(row!.settings as object), demo_ready: false } }).eq("id", groupId));
+    say("STOPPED before its shows: fix the notes listed below, then run again with --redo-notes");
+    return problems;
   }
 
   // Shows, oldest first, so each one's streak builds on the one before.
   for (const day of [1, 2, 3] as const) {
     const showDate = dateOf(day);
     const wanted = group.languages[day];
-    const episode = await must("episode read", admin.from("episodes").select("id, status, episode_variants(language)").eq("group_id", groupId).eq("show_date", showDate).maybeSingle());
+    const episode = await must("episode read", admin.from("episodes").select("id, status, build_count, episode_variants(language)").eq("group_id", groupId).eq("show_date", showDate).maybeSingle());
     const have = ((episode?.episode_variants as any[]) ?? []).map((v) => v.language as string);
     const missing = wanted.filter((lang) => !have.includes(lang));
     if (episode?.status === "ready" && missing.length === 0) continue;
     await guard();
+    // The app allows a show four builds, to bound what an owner can spend.
+    // Carrying on here is not a remake, and --max-inr bounds this script, so
+    // a template's count starts again: otherwise a show that stopped half
+    // way a few times would answer "limit" for good.
+    if (episode && Number(episode.build_count) > 0) {
+      await must("build count", admin.from("episodes").update({ build_count: 0 }).eq("id", episode.id));
+    }
     const started = Date.now();
     // Only the languages that are missing are made, and so paid for.
     const result = await within(
