@@ -89,8 +89,10 @@ the bot uploads the show MP3 with the summary to the group's channel (D29).
      (`20261227060000` against `20261227070000`, already applied), so its
      push needs `supabase db push --include-all`.
 
-1. In progress in separate sessions: two-way Slack (branch `feat/slack`)
-   and a read-only code review.
+1. In progress in a separate session: inbound Slack (step 2) on
+   `feat/slack`, which now sits on top of this merge.
+1a. Developer to decide: keep the newcomer lock from the review (D30), or
+   go back to D28's "a newcomer can hear the latest show".
 2. Developer: click through every screen once (all were rewritten for
    interface languages) and read the Telugu and Hindi wording.
 3. Phase 6 plan: demo groups, README, video, submission.
@@ -221,17 +223,25 @@ the bot uploads the show MP3 with the summary to the group's channel (D29).
 - Merged locally into `main` on 27 Dec, NOT pushed: `feat/archive`,
   `feat/slack`, then `fix/review` (D30). Verified by running on the merge:
   lint, typecheck, a production build, unit tests (140 pass; the 10
-  dictionary coverage tests fail, see next line). NOT run: `pnpm test:rls`,
-  the mock end-to-end script, anything live.
+  dictionary coverage tests fail, see next line), and
+  `scripts/e2e-mock.mjs` against the merged build (all passed: lock,
+  newcomer, clip text, earlier shows, Slack rules, schedule). NOT run:
+  `pnpm test:rls`, anything live.
 - The dictionary tests fail on the merge: the two feature branches added 11
   English lines between them, so each of the ten languages covers 92%, under
   the 95% the test asks for. Fixed by regenerating
   (`ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/gen-i18n.ts`, live, about ₹1).
-- To ship: `supabase db push` (one new migration,
-  `20261228010000_review_fixes.sql`) and push `main` close together.
-  Between the two, either the player fails to load shows (database first)
-  or every live Sarvam call fails (code first). Database first is the
-  milder one. Then run `pnpm test:rls` and the mock end-to-end script.
+- To ship, in this order, so nothing is broken in between:
+  1. `supabase db push` with only `20261228010000_usage_total.sql` present
+     (move `20261228020000_lock_show_content.sql` aside for this push). It
+     only adds a function.
+  2. Push `main` and wait for the deploy.
+  3. Put the second file back and `supabase db push` again. It takes show
+     content out of members' direct reach; the old code would break on it.
+  4. `pnpm test:rls` (it passes only after step 3).
+  The database also has `20261227090000` (inbound Slack, from the
+  `feat/slack` worktree, not committed anywhere yet), so a push from `main`
+  needs that file present or `--include-all`.
 - Newcomers: the latest show is now locked for someone who has just joined,
   until they send a note (D30 reverses the newcomer part of D26 and D28).
   Demo groups for judges need give-to-get switched off.
