@@ -161,7 +161,7 @@ Earlier shows were added on branch `feat/archive` (not merged, not pushed).
 - Spend after phase 5: about ₹56. 27 Dec alone reached the ₹50 daily cap,
   so no more live calls work until midnight IST.
 
-- Earlier shows, verified by running: typecheck, lint, build, 146 unit
+- Earlier shows, verified by running: typecheck, lint, build, 136 unit
   tests, 8 row-level security tests (pre-join shows hidden, the grace show
   and later ones visible, variants and listens follow), and
   `scripts/e2e-mock.mjs` with 15 new checks (list, lock on the latest by
