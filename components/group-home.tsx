@@ -59,7 +59,7 @@ export function GroupHome() {
       ) : null}
       <p>
         {mine?.posted ? `${t("group.note_in")} ` : ""}
-        {t("group.next_show", { date: date(open.date), time: group.cutoffTime })}
+        {t("group.next_show", { date: date(open.date), time: group.cutoffTime })} {t("group.any_time")}
       </p>
 
       {open.failReason ? (
@@ -80,6 +80,12 @@ export function GroupHome() {
       {group.latestShowDate ? (
         <Link href={`/g/${id}/play`} className={linkButton}>
           {t("group.listen", { date: date(group.latestShowDate) })}
+        </Link>
+      ) : null}
+
+      {group.earlierShows > 0 ? (
+        <Link href={`/g/${id}/shows`} className={linkButton}>
+          {t("group.earlier")}
         </Link>
       ) : null}
 
