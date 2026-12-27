@@ -102,6 +102,18 @@ describe("uploadToChannel", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("says the file may have been shared when Slack never answers the last call", async () => {
+    for (const last of [() => Promise.reject(new Error("timeout")), () => Promise.resolve(reply({}, 503))]) {
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValueOnce(reply({ ok: true, upload_url: "https://files.slack.com/upload/v1/abc", file_id: "F1" }))
+        .mockResolvedValueOnce(new Response("OK", { status: 200 }))
+        .mockImplementationOnce(last);
+      vi.stubGlobal("fetch", fetchMock);
+      expect(await uploadToChannel(upload)).toMatchObject({ ok: false, maybeSent: true });
+    }
+  });
+
   it("calls nothing without a token, a real channel ID or any bytes", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);

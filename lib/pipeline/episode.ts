@@ -507,6 +507,12 @@ async function postShowToChannel(
       comment: summary,
     });
     if (uploaded.ok) return true;
+    if (uploaded.maybeSent) {
+      // Slack never answered the last call, so the file may be in the
+      // channel. Counted as posted: a missing post is better than two.
+      console.error(`slack audio unconfirmed: ${uploaded.error}`);
+      return true;
+    }
     throw new Error(`upload refused: ${uploaded.error}`);
   } catch (err) {
     // Slack's error code or a storage message; never a transcript or a link.

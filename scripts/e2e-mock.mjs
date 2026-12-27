@@ -211,6 +211,12 @@ try {
   await admin.from("groups").delete().eq("id", otherGroupId);
   otherGroupId = null;
   check("webhook survives the channel attempts", (await asha(`/api/groups/${groupId}`)).body.slackConnected === true);
+  // The Disconnect button clears both in one request.
+  await admin.from("group_secrets").update({ slack_channel_id: takenId }).eq("group_id", groupId);
+  const cleared = await patchGroup(asha, { slackWebhookUrl: "", slackChannelId: "" });
+  const afterClear = (await admin.from("group_secrets").select("slack_webhook_url, slack_channel_id").eq("group_id", groupId).single()).data;
+  check("disconnect clears the webhook and the channel together", cleared.status === 200 && afterClear.slack_webhook_url === null && afterClear.slack_channel_id === null, JSON.stringify(afterClear));
+  await patchGroup(asha, { slackWebhookUrl: "https://hooks.slack.com/services/T0000/B0000/notARealHook" });
 
   const rebuilt = await asha(`/api/groups/${groupId}/build`, json({ date: firstShow }));
   check("owner can remake the first show", rebuilt.body.status === "ready" && rebuilt.body.reused === false);

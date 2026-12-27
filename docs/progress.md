@@ -22,9 +22,9 @@ Updated 27 Dec 2026, phase 5 built. One thing is left before it is done: a team 
 Step 1, built, NOT yet seen in a real channel: when a team show is built
 the bot uploads the show MP3 with the summary to the group's channel (D28).
 
-- Verified by running: typecheck, lint, 138 unit tests (Slack calls with
+- Verified by running: typecheck, lint, 139 unit tests (Slack calls with
   `fetch` replaced), 7 row-level security tests, production build, and
-  `scripts/e2e-mock.mjs` (75 checks) against a local mock server. The
+  `scripts/e2e-mock.mjs` (76 checks) against a local mock server. The
   script's made-up channels were refused by the real Slack API, the show
   was still built, in the channel's language too, and nothing was recorded
   as posted.
@@ -41,6 +41,17 @@ the bot uploads the show MP3 with the summary to the group's channel (D28).
   show falling due in the shared database during the run.
 - Migration `20261227080000_slack_channel.sql` is applied to the database.
   The deployed app on `main` ignores the two new columns.
+- `e2e-mock` now calls the real Slack API with made-up channel IDs. Once
+  the token has `files:write`, each run uploads a few seconds of mock
+  audio to Slack, which Slack discards because the channel does not exist.
+- If Slack does not answer the last upload call, the show counts as
+  posted and no text is sent, so a rare show may be missing from the
+  channel rather than appear twice.
+- To check on the first real post: `&` and `<` in a summary are escaped
+  for Slack; the docs do not say whether a file comment reads that
+  escaping, so they could show as `&amp;`.
+- `feat/archive` changes the same MP3 route and `lib/server/show.ts`; the
+  merge will conflict there.
 - This branch is one commit behind `main` (942c7ca).
 - Next: developer adds `files:write`, reinstalls the app, invites the bot
   to a channel and connects it in settings; then a local mock build posts

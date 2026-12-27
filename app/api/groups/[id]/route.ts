@@ -159,7 +159,8 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/groups/[id
       }
       change.slack_lang = body.slackLang;
     }
-    const secrets = supabaseAdmin().from("group_secrets");
+    // A fresh query for every call: a builder is not reused.
+    const secrets = () => supabaseAdmin().from("group_secrets");
     let touched = false;
     // The Slack address lives in a table members cannot read. An empty
     // string disconnects it.
@@ -172,7 +173,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/groups/[id
           { status: 400 },
         );
       }
-      const saved = await secrets.upsert({ group_id: id, slack_webhook_url: url });
+      const saved = await secrets().upsert({ group_id: id, slack_webhook_url: url });
       if (saved.error) throw new Error(`webhook save failed: ${saved.error.message}`);
     }
     // The channel the bot posts the show to. Saved first, because the
@@ -185,7 +186,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/groups/[id
       if (channel !== null && !isSlackChannelId(channel)) {
         return Response.json({ error: "That is not a Slack channel ID", code: "bad_channel" }, { status: 400 });
       }
-      const saved = await secrets.upsert({ group_id: id, slack_channel_id: channel });
+      const saved = await secrets().upsert({ group_id: id, slack_channel_id: channel });
       if (saved.error?.code === "23505") {
         return Response.json(
           { error: "That channel is already connected to another group", code: "channel_taken" },
@@ -200,7 +201,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/groups/[id
           `This channel is now connected to the Tayori group "${group.data?.name ?? ""}". Each show will be posted here as audio with a written summary.`,
         );
         if (!hello.ok) {
-          await secrets.update({ slack_channel_id: null }).eq("group_id", id);
+          await secrets().update({ slack_channel_id: null }).eq("group_id", id);
           console.error(`slack connect failed: ${hello.error}`);
           return Response.json(
             { error: "Tayori could not post in that channel. Invite the Tayori bot to it, then try again.", code: "bad_channel" },

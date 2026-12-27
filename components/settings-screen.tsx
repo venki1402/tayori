@@ -176,6 +176,12 @@ export function SettingsScreen() {
               >
                 {t("set.slack_connect")}
               </Button>
+            </>
+          )}
+          {/* Offered until a channel is connected, also to a group that
+              already has a webhook, so it can move to audio. */}
+          {group.slackChannel ? null : (
+            <>
               <p>{t("set.slack_channel_help")}</p>
               <input
                 value={channel}
