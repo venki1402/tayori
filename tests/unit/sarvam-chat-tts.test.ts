@@ -238,3 +238,34 @@ describe("decide", () => {
     await expect(decide("a note", questions, ctx, mock)).rejects.toBeInstanceOf(SarvamError);
   });
 });
+
+describe("failures that must not be retried", () => {
+  const note = {
+    id: "n", transcript: "hello", gist_en: "Said hello.", language: "en-IN" as const,
+    clip_path: "clips/n.mp3", clip_start: 0, clip_end: 5, speaker: "Asha", category: null,
+  };
+  const show = { name: "Home", type: "family" as const, question: null, missed: [], streakMilestone: null };
+
+  it("stops a script at the cap instead of counting it as a bad answer", async () => {
+    const { writeScript } = await import("@/lib/pipeline/episode");
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    let checks = 0;
+    setUsageStore({ spentTodayInr: async () => (checks++, 50), record: async () => {} });
+
+    await expect(writeScript([note], "en-IN", show, "ep")).rejects.toBeInstanceOf(CapReachedError);
+    expect(checks).toBe(1);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("reports a request that never answers as Sarvam being down", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => {
+      throw new DOMException("The operation timed out", "TimeoutError");
+    }));
+    fakeUsage();
+    fakeSpeech();
+    const failure = await speak(line, ctx).catch((err: unknown) => err);
+    expect(failure).toBeInstanceOf(SarvamError);
+    expect((failure as SarvamError).status).toBe(504);
+  });
+});

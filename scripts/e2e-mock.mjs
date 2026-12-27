@@ -155,7 +155,8 @@ try {
   const dan = await member("e");
   await dan("/api/profile", json({ name: "Dan", speakLang: "en-IN", listenLang: "en-IN" }));
   await dan("/api/groups/join", json({ code }));
-  check("someone who joined after the show was built can hear it", (await dan(`/api/groups/${groupId}/show`)).body.show?.locked === false);
+  check("someone who joined after the show was built is locked too", (await dan(`/api/groups/${groupId}/show`)).body.show?.locked === true);
+  check("and a locked member cannot read a clip's text either", (await cara(`/api/groups/${groupId}/notes/${ashaClip.noteId}/text`)).status === 404);
   check("sending a note unlocks it", (await cara(`/api/groups/${groupId}/notes`, note())).status === 200 && (await cara(`/api/groups/${groupId}/show`)).body.show?.locked === false);
 
   // Streak: 2 of 3 members gave to the first show.
@@ -271,7 +272,7 @@ try {
   await fay("/api/groups/join", json({ code }));
   const fayList = (await fay(`/api/groups/${groupId}/shows`)).body;
   check("a newcomer is offered the latest show and no earlier ones", fayList.latest === past && fayList.earlier.length === 0 && (await fay(`/api/groups/${groupId}`)).body.earlierShows === 0, JSON.stringify(fayList));
-  check("a newcomer can hear the latest show", (await fay(`/api/groups/${groupId}/show`)).body.show?.locked === false);
+  check("a newcomer finds the latest show locked until they send a note", (await fay(`/api/groups/${groupId}/show`)).body.show?.locked === true);
   const hidden = await showAt(fay, firstShow);
   check("a show from before she joined is not there for her", hidden.status === 404 && hidden.body.code === "show_not_found" && (await mp3At(fay, firstShow)).status === 404);
   check("a day with no show answers the same way", (await showAt(asha, "2020-01-01")).status === 404 && (await showAt(asha, "2020-01-01")).body.code === "show_not_found");

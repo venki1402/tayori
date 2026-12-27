@@ -1,8 +1,7 @@
 # Progress
 
 Updated 27 Dec 2026, phase 5 done: a team group posted its summary to a real Slack channel.
-
-Earlier shows were added on branch `feat/archive` (not merged, not pushed).
+Earlier shows, two-way Slack and the code review fixes are merged into local `main` (worktree `../tayori-review`). NOT pushed, NOT deployed, review migration NOT pushed.
 
 ## Done
 
@@ -219,6 +218,28 @@ the bot uploads the show MP3 with the summary to the group's channel (D29).
   `20261227070000`. The database itself was changed once.
 - `scripts/e2e-mock.mjs` assumes port 3111 is the server you started. If
   another worktree's server holds the port, it tests that one instead.
+- Merged locally into `main` on 27 Dec, NOT pushed: `feat/archive`,
+  `feat/slack`, then `fix/review` (D30). Verified by running on the merge:
+  lint, typecheck, unit tests (140 pass; the 10 dictionary coverage tests
+  fail, see next line). NOT run: `pnpm test:rls`, the mock end-to-end
+  script, a build, anything live.
+- The dictionary tests fail on the merge: the two feature branches added 11
+  English lines between them, so each of the ten languages covers 92%, under
+  the 95% the test asks for. Fixed by regenerating
+  (`ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/gen-i18n.ts`, live, about ₹1).
+- To ship: `supabase db push` (one new migration,
+  `20261228010000_review_fixes.sql`) and push `main` close together.
+  Between the two, either the player fails to load shows (database first)
+  or every live Sarvam call fails (code first). Database first is the
+  milder one. Then run `pnpm test:rls` and the mock end-to-end script.
+- Newcomers: the latest show is now locked for someone who has just joined,
+  until they send a note (D30 reverses the newcomer part of D26 and D28).
+  Demo groups for judges need give-to-get switched off.
+- Stuck builds: the scheduler retries a dead build once. A second death, or
+  a remake that dies, still stays "building" until the owner rebuilds.
+- Not verified: that Postgres accepts the column grants together with the
+  policies on `notes` and `episodes`. Every column the policies and the
+  routes use is granted, but it has not been run.
 
 ## Corrections to CLAUDE.md facts
 

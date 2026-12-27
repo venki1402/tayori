@@ -31,13 +31,14 @@ type ShowRow = {
   builtAt: string;
   buildCount: number;
   streak: number;
-  summary: string | null;
 };
 
 /**
  * The shows this member can go to, newest first: the latest and up to
  * EARLIER_SHOWS before it. Read as the member, so row-level security has
- * already left out other groups and shows from before they joined.
+ * already left out other groups and shows from before they joined. Only
+ * the state of each show comes back here; members are not granted the
+ * columns that hold what was said.
  *
  * Newest means first built most recently (created_at). A remake does not
  * reorder the list, and the order survives a change of cut-off time.
@@ -45,7 +46,7 @@ type ShowRow = {
 export async function visibleShows(session: Session, groupId: string): Promise<ShowRow[]> {
   const { data, error } = await session.db
     .from("episodes")
-    .select("id, show_date, build_count, created_at, streak, summary")
+    .select("id, show_date, build_count, created_at, streak")
     .eq("group_id", groupId)
     .eq("status", "ready")
     .order("created_at", { ascending: false })
@@ -57,14 +58,20 @@ export async function visibleShows(session: Session, groupId: string): Promise<S
     builtAt: e.created_at as string,
     buildCount: Number(e.build_count),
     streak: Number(e.streak),
-    summary: (e.summary as string | null) ?? null,
   }));
 }
 
 /**
  * One show as this member may have it: the latest, or the one on `date`.
- * Used by the player and by the MP3 download, so both apply the same rule:
- * a member who may not play a show gets no manifest, and therefore no audio.
+ * Used by the player, the MP3 download and the clip text, so all three
+ * apply the same rule: a member who may not play a show gets no manifest,
+ * and therefore no audio and no text.
+ *
+ * Which shows exist for this member is decided by row-level security
+ * (visibleShows). The content of the chosen show is then read with the
+ * server's key, and only after give-to-get has been checked: members
+ * cannot read manifests or summaries from the database themselves, so the
+ * lock cannot be walked around with the publishable key.
  */
 export async function showFor(session: Session, groupId: string, date?: string): Promise<ShowState> {
   const shows = await visibleShows(session, groupId);
@@ -72,13 +79,12 @@ export async function showFor(session: Session, groupId: string, date?: string):
   const picked = pickShow(shows, date);
   if (!picked) return { state: "missing" };
   const { show, latest } = picked;
+  const admin = supabaseAdmin();
 
   // Give-to-get guards only the latest show, so earlier ones skip the lookups.
   if (latest) {
-    const admin = supabaseAdmin();
-    const [group, joined, gave] = await Promise.all([
+    const [group, gave] = await Promise.all([
       admin.from("groups").select("give_to_get").eq("id", groupId).single(),
-      admin.from("memberships").select("joined_at").eq("group_id", groupId).eq("user_id", session.userId).single(),
       // Any note for this show or a later one, including one that was
       // withheld or later removed.
       admin
@@ -89,22 +95,26 @@ export async function showFor(session: Session, groupId: string, date?: string):
         .gte("show_date", show.date)
         .in("status", ["transcribed", "removed"]),
     ]);
+    // A read that failed counts as locked, never as unlocked.
     const unlocked = canPlay({
       latest,
       giveToGet: group.data?.give_to_get !== false,
-      joinedAt: (joined.data?.joined_at as string) ?? new Date().toISOString(),
-      builtAt: show.builtAt,
-      gaveSince: (gave.count ?? 0) > 0,
+      gaveSince: !gave.error && (gave.count ?? 0) > 0,
     });
     if (!unlocked) return { state: "locked", date: show.date };
   }
 
-  const [variantRows, profile] = await Promise.all([
-    session.db.from("episode_variants").select("language, manifest, mp3_path").eq("episode_id", show.id),
+  const [content, profile] = await Promise.all([
+    admin
+      .from("episodes")
+      .select("summary, episode_variants(language, manifest, mp3_path)")
+      .eq("id", show.id)
+      .eq("group_id", groupId)
+      .single(),
     session.db.from("profiles").select("listen_lang").eq("id", session.userId).single(),
   ]);
-  if (variantRows.error) throw new Error(`variants read failed: ${variantRows.error.message}`);
-  const variants = (variantRows.data ?? []) as unknown as {
+  if (content.error) throw new Error(`show read failed: ${content.error.message}`);
+  const variants = (content.data.episode_variants ?? []) as unknown as {
     language: string;
     manifest: Manifest;
     mp3_path: string | null;
@@ -119,7 +129,7 @@ export async function showFor(session: Session, groupId: string, date?: string):
     latest,
     buildCount: show.buildCount,
     streak: show.streak,
-    summary: show.summary,
+    summary: (content.data.summary as string | null) ?? null,
     language: variant.language,
     inMyLanguage: variant.language === wanted,
     manifest: variant.manifest,

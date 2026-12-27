@@ -1,6 +1,6 @@
 # Architecture
 
-How the system works now. Updated after earlier shows were added (27 Dec 2026).
+How the system works now. Updated after earlier shows, two-way Slack and the code review fixes were merged (27 Dec 2026).
 
 ## The shape
 
@@ -119,13 +119,22 @@ shows afterwards.
 
 ## Listening
 
-`GET /api/groups/<id>/show` reads a ready episode and its variants as the
-member, picks the member's listening language, and swaps each storage path
-for a one-hour signed link. Before any link is made it applies give-to-get
-to the latest show: a member who has not sent a note gets `locked: true`
-and nothing else. The player uses one audio element and moves
+`GET /api/groups/<id>/show` calls `lib/server/show.ts` `showFor()`. The
+list of shows a member can go to is read as the member, so row-level
+security applies the join boundary. For the latest show give-to-get comes
+next: a member who has not sent a note for it or since gets `locked: true`
+and nothing else, however recently they joined. Only then is the manifest
+read, with the server's key, the member's listening language picked, and
+each storage path swapped for a one-hour signed link. The player uses one audio element and moves
 to the next segment when the current one ends. "Read what X said" fetches
-the clip's words, translated by Mayura if the note is in another language.
+the clip's words, translated by Mayura if the note is in another language;
+it answers only for the member's own notes and for clips in a show
+`showFor()` says they may play.
+
+Members cannot read manifests, summaries, transcripts or clip text from the
+database themselves (see Database), so the lock cannot be walked around
+with the publishable key. All of it is read with the server's key after
+the route has checked membership and the lock.
 
 ## Earlier shows
 
@@ -147,16 +156,17 @@ things decide what they get, in this order:
 
 A date that is outside the window, not built, or from before the member
 joined gets the same 404 (`show_not_found`). `showFor()` is the one
-function the player and the MP3 download both call, so they cannot
-disagree. An earlier show has no voice reply, no remake and no owner panel.
+function the player, the MP3 download and the clip text all call, so they
+cannot disagree. An earlier show has no voice reply, no remake and no owner panel.
 
 "Latest" means first built most recently. A remake changes `updated_at`
 but not `created_at`, so it cannot change which show is the latest.
 
-Limits, known and accepted (D28): the join boundary covers shows, not
-`notes`, so old transcripts are still readable by a member who queries the
-database directly. Give-to-get is applied by the server only; the manifest
-text of a locked show is readable the same way, its audio is not.
+Both limits D28 accepted are closed by the review fixes (D30): members
+cannot read transcripts, gists, manifests or summaries from the database
+at all, so neither the join boundary nor give-to-get can be walked around
+with a direct query. What a member can still read directly is who sent a
+note and when, for any date.
 
 ## The Sarvam wrapper (`lib/sarvam/`)
 
@@ -184,13 +194,25 @@ All five Sarvam products are now in the pipeline.
 | --- | --- | --- |
 | Build | `episodes (group_id, show_date)` unique | A ready show is returned, not rebuilt |
 | Rebuild | `build_count` compare-and-set | Only one caller claims; 4 per show |
-| Scheduled build | same row | A second cron run finds the episode and skips it |
+| Scheduled build | same row | A second cron run finds the episode and skips it, unless it failed once or has been "building" for over 5 minutes (its function died) |
 | Host speech | `tts_cache.content_hash` | Same model, language, voice, text |
 | Clip text | `note_translations (note_id, language)` | Read before translating |
 | Question | `daily_prompts`, `prompt_translations (question, language)` | Fixed once per show; translated once per language for all groups |
 
 A note is not idempotent: sending the same recording twice makes two notes.
 The cap of 10 per member per show bounds it.
+
+Around the build claim:
+
+- A remake that fails puts the show back to "ready" with its old variants;
+  only a first build that fails is marked "failed".
+- Just before a note is saved as usable, its show date is checked again. If
+  that show closed while the note was being transcribed, the note moves to
+  the next open show instead of being left on one that will never rebuild.
+- Every request to Sarvam gives up after 45 seconds and is reported as
+  Sarvam being down, so a build cannot hang until its function is killed.
+- The daily cap is summed in the database (`usage_spent_since`), not by
+  fetching rows, which stopped counting at 1,000 rows.
 
 ## Database
 
@@ -205,6 +227,11 @@ Schema lives in `supabase/migrations/`. Tables: `profiles`, `groups`,
 - `episodes`, `episode_variants` and `listens` are narrower: only shows
   built since the member joined, plus the latest one from before
   (`private.can_see_show`).
+- Show content is not readable by members at all: `episode_variants` and
+  `note_translations` have no grant, and on `notes` and `episodes` members
+  are granted only the columns the group screen needs (who sent a note,
+  the state of each show), not transcripts, gists, paths or the summary.
+  This is what makes give-to-get hold against a direct database read.
 - `group_secrets`, `tts_cache`, `usage_log` and `prompt_translations` have
   no policy, so only the server can touch them.
 - A note Prism withheld is readable only by its sender.
@@ -262,6 +289,8 @@ summary is posted to it as text. `lib/slack.ts` accepts only addresses of the fo
 call anything else. The address is stored in `group_secrets`, which no
 browser can read; the group endpoint answers only `slackConnected`.
 `summary_posted_at` is set once, so remaking a show does not post twice.
+The text is escaped (`&`, `<`, `>`) so a name or a note cannot ping a
+channel or post a disguised link.
 
 `GET /api/groups/<id>/show/mp3` uses the same rule as the player
 (`lib/server/show.ts`): a member locked out by give-to-get gets nothing.

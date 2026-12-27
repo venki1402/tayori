@@ -428,3 +428,39 @@ not built; it needs its own go-ahead.
 - The migration is numbered after `20261227070000_archive.sql` from the
   `feat/archive` branch, which was already applied to the database. That
   file is not in this branch; it was copied in for the push and removed.
+
+## D30. Fixes from the code review (27 Dec 2026)
+
+A read-only review in a fresh session found the problems below. The
+developer approved fixing them.
+
+- Give-to-get is enforced in the database, not only in two routes. Options:
+  a policy function that repeats the lock rule in SQL; or take show content
+  out of members' grants and read it on the server after the lock check.
+  Choice: the second. Reason: the rule stays in one place
+  (`lib/server/show.ts`), and the grants are easy to test.
+- This reverses one line of D28: "give-to-get stays an API rule". D28
+  rejected one SQL function for the whole rule; this is the other way to
+  close the same hole. The join boundary of D28 stays in row-level
+  security, and `showFor` reads the list of shows as the member for that
+  reason.
+- Clip text follows the show it aired in: readable by a member who may play
+  that show (D28's rules), and always by its sender.
+- A member who joins after a show was built is locked like anyone else.
+  This changes D26 and the newcomer line of D28: a newcomer still sees the
+  latest show, but must send a note to play it. Demo groups meant for
+  judges should have give-to-get off. Reason: every member holds the invite link, so a locked
+  member could join again as a new anonymous person and listen. Cost: a new
+  member must record once before hearing the latest show. What would prove
+  this wrong: new members leaving at the lock instead of recording.
+- A remake that fails keeps the old show playable.
+- The scheduler picks up a build that has been "building" for 5 minutes,
+  once.
+- Sarvam requests time out after 45 seconds.
+- Left as it was, on purpose: a note airs unchecked when Prism cannot be
+  reached (D24). The review flagged it; the developer has not changed it.
+- Not fixed: a retried build pays for host speech again (the script is
+  rewritten, so the speech cache misses); the note and group limits are
+  count-then-insert; the scheduler's note query is unpaged; a scheduled
+  build that failed twice needs the owner, and the screen has no button
+  for it; the live test scripts print gists and clip text.

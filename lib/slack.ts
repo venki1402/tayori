@@ -18,12 +18,15 @@ export async function postToSlack(webhookUrl: string, text: string): Promise<boo
     const res = await fetch(webhookUrl, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text: escapeSlack(text) }),
       redirect: "error",
       signal: AbortSignal.timeout(8000),
     });
+    // The status only: the address is a secret and the text is what members said.
+    if (!res.ok) console.error(`slack post refused: ${res.status}`);
     return res.ok;
-  } catch {
+  } catch (err) {
+    console.error(`slack post failed: ${err instanceof Error ? err.name : "unknown"}`);
     return false;
   }
 }
