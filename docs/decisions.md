@@ -344,3 +344,47 @@ pure functions in `lib/pipeline/engagement.ts`, one test per table row.
   run on a request that never answered and was killed after 30 minutes. It
   now gives every request two minutes. The second run finished in two
   minutes.
+
+## D28. Earlier shows (27 Dec 2026)
+
+Rules proposed by the developer, challenged in the plan, then signed off as
+a table of cases. `lib/pipeline/engagement.ts` holds `canPlay` and
+`pickShow`, one test per row; `lib/server/show.ts` applies them.
+
+- Window: the latest show and the 7 before it. A date outside the window
+  has no show, so the 7 is a rule and not only what the list displays.
+- "Latest" is the ready show first built most recently (`created_at`).
+  Before this it was the one touched most recently (`updated_at`), which
+  every remake moves: remaking an older show would have made it the latest
+  and unlocked the real newest one.
+- Give-to-get guards only the latest show; earlier ones are open to every
+  member who can see them. Known consequence: a member who never sends a
+  note hears every show one day late. Rejected: the phase 4 rule on every
+  show (open if you gave for that show or since), which shuts a listen-only
+  member out of everything. What would prove this wrong: members who stop
+  sending because waiting a day is good enough.
+- Join boundary: a member sees shows built since they joined, plus the one
+  show that was the latest when they joined. The developer's first rule was
+  stricter (nothing from before joining). Changed because it reversed D26,
+  left every newcomer with "No show yet", and would have hidden the seeded
+  demo shows from a judge who joins by invite. Rejected too: no boundary.
+- The boundary is in row-level security for `episodes`, `episode_variants`
+  and `listens` (`private.can_see_show`). It does NOT cover `notes` or
+  `note_translations`: a member who queries the database directly can still
+  read transcripts from before they joined. Closing that would hide "who
+  has sent" from newcomers; left open on purpose.
+- Give-to-get stays an API rule, as before. A locked member gets no audio
+  links from the server but can read the manifest text straight from the
+  database. Rejected: one SQL function for the whole rule on the variants
+  policy; it would close this, but moves the rule out of `show.ts` and out
+  of reach of unit tests, three days before the deadline.
+- An earlier show is for listening: no voice reply (it would air days after
+  what it answers), no remake, no owner panel.
+- The list is its own screen (`/g/<id>/shows`) with one link from the group
+  home and one from the play screen, so neither gains a second main action.
+- Wording: the group home now says a note can be sent and shows heard at
+  any time of day. "Each morning" stays on the first screen and the invite
+  page, because the show is still made once a day.
+- The migration went to the production database from the branch, before
+  the code reached `main`, because the tests need it. With one show of
+  grace the old code behaves the same for people already in a group.
