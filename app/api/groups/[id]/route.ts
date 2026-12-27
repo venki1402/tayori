@@ -5,7 +5,8 @@ import { currentOpenShow } from "@/lib/server/group";
 import { membership, requireUser } from "@/lib/server/auth";
 import { isGroupType } from "@/lib/pipeline/persona";
 import { questionFor } from "@/lib/server/question";
-import { isSlackWebhook } from "@/lib/slack";
+import { isLang } from "@/lib/languages";
+import { isSlackChannelId, isSlackWebhook, postMessage } from "@/lib/slack";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 /** Group home: members, who has sent a note for the next show, show status. */
@@ -20,12 +21,12 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
     // Everything below is read as the member, so row-level security decides.
     const group = await session.db
       .from("groups")
-      .select("id, name, type, cutoff_time, time_zone, invite_code, give_to_get")
+      .select("id, name, type, cutoff_time, time_zone, invite_code, give_to_get, slack_lang")
       .eq("id", id)
       .single();
     if (group.error) throw new Error(`group read failed: ${group.error.message}`);
     const g = group.data as {
-      id: string; name: string; type: string; cutoff_time: string; time_zone: string; invite_code: string; give_to_get: boolean;
+      id: string; name: string; type: string; cutoff_time: string; time_zone: string; invite_code: string; give_to_get: boolean; slack_lang: string;
     };
     const openShow = await currentOpenShow(g);
 
@@ -69,13 +70,21 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
     const lastDate = latest.data?.show_date as string | undefined;
     const streak = lastDate && lastDate >= addDays(openShow, -1) ? Number(latest.data?.streak ?? 0) : 0;
     const myRow = (members.data ?? []).find((m) => m.user_id === session.userId);
-    // Members learn only whether Slack is connected, never the address.
-    const secret = await supabaseAdmin().from("group_secrets").select("slack_webhook_url").eq("group_id", id).maybeSingle();
+    // Members learn only whether Slack is connected, never the address or
+    // the channel.
+    const secret = await supabaseAdmin()
+      .from("group_secrets")
+      .select("slack_webhook_url, slack_channel_id")
+      .eq("group_id", id)
+      .maybeSingle();
 
     return Response.json({
       id: g.id,
       giveToGet: g.give_to_get,
-      slackConnected: !!secret.data?.slack_webhook_url,
+      slackConnected: !!secret.data?.slack_webhook_url || !!secret.data?.slack_channel_id,
+      // True when the bot posts the show's audio to a channel.
+      slackChannel: !!secret.data?.slack_channel_id,
+      slackLang: g.slack_lang,
       streak,
       missedMentionPaused: myRow?.missed_mention_paused === true,
       name: g.name,
@@ -128,6 +137,8 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/groups/[id
       type?: unknown;
       giveToGet?: unknown;
       slackWebhookUrl?: unknown;
+      slackChannelId?: unknown;
+      slackLang?: unknown;
     };
     const change: Record<string, unknown> = {};
     if (body.type !== undefined) {
@@ -142,9 +153,18 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/groups/[id
       }
       change.give_to_get = body.giveToGet;
     }
+    if (body.slackLang !== undefined) {
+      if (!isLang(body.slackLang)) {
+        return Response.json({ error: "Pick a language", code: "bad_languages" }, { status: 400 });
+      }
+      change.slack_lang = body.slackLang;
+    }
+    const secrets = supabaseAdmin().from("group_secrets");
+    let touched = false;
     // The Slack address lives in a table members cannot read. An empty
     // string disconnects it.
     if (body.slackWebhookUrl !== undefined) {
+      touched = true;
       const url = body.slackWebhookUrl === "" ? null : body.slackWebhookUrl;
       if (url !== null && !isSlackWebhook(url)) {
         return Response.json(
@@ -152,11 +172,44 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/groups/[id
           { status: 400 },
         );
       }
-      const saved = await supabaseAdmin()
-        .from("group_secrets")
-        .upsert({ group_id: id, slack_webhook_url: url });
+      const saved = await secrets.upsert({ group_id: id, slack_webhook_url: url });
       if (saved.error) throw new Error(`webhook save failed: ${saved.error.message}`);
-    } else if (Object.keys(change).length === 0) {
+    }
+    // The channel the bot posts the show to. Saved first, because the
+    // unique key is what stops a channel being taken by a second group;
+    // then the bot says so in the channel, which also proves it can post
+    // there. If it cannot, the channel is not kept.
+    if (body.slackChannelId !== undefined) {
+      touched = true;
+      const channel = body.slackChannelId === "" ? null : body.slackChannelId;
+      if (channel !== null && !isSlackChannelId(channel)) {
+        return Response.json({ error: "That is not a Slack channel ID", code: "bad_channel" }, { status: 400 });
+      }
+      const saved = await secrets.upsert({ group_id: id, slack_channel_id: channel });
+      if (saved.error?.code === "23505") {
+        return Response.json(
+          { error: "That channel is already connected to another group", code: "channel_taken" },
+          { status: 409 },
+        );
+      }
+      if (saved.error) throw new Error(`channel save failed: ${saved.error.message}`);
+      if (channel !== null) {
+        const group = await supabaseAdmin().from("groups").select("name").eq("id", id).single();
+        const hello = await postMessage(
+          channel,
+          `This channel is now connected to the Tayori group "${group.data?.name ?? ""}". Each show will be posted here as audio with a written summary.`,
+        );
+        if (!hello.ok) {
+          await secrets.update({ slack_channel_id: null }).eq("group_id", id);
+          console.error(`slack connect failed: ${hello.error}`);
+          return Response.json(
+            { error: "Tayori could not post in that channel. Invite the Tayori bot to it, then try again.", code: "bad_channel" },
+            { status: 400 },
+          );
+        }
+      }
+    }
+    if (!touched && Object.keys(change).length === 0) {
       return Response.json({ error: "Nothing to change" }, { status: 400 });
     }
     if (Object.keys(change).length > 0) {

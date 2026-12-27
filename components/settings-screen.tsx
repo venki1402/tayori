@@ -23,6 +23,7 @@ export function SettingsScreen() {
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
   const [webhook, setWebhook] = useState("");
+  const [channel, setChannel] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -131,11 +132,26 @@ export function SettingsScreen() {
           <p className="text-xl font-heading">{t("set.slack")}</p>
           {group.slackConnected ? (
             <>
-              <p>{t("set.slack_on")}</p>
+              <p>{t(group.slackChannel ? "set.slack_channel_on" : "set.slack_on")}</p>
+              {group.slackChannel ? (
+                <Field label={t("set.slack_lang")}>
+                  <select
+                    value={group.slackLang}
+                    onChange={(e) => patch(`/api/groups/${id}`, { slackLang: e.target.value })}
+                    className={inputClass}
+                  >
+                    {LANGUAGES.map((l) => (
+                      <option key={l.code} value={l.code}>
+                        {l.name}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              ) : null}
               <Button
                 variant="neutral"
                 className="h-12 w-full text-lg"
-                onClick={() => patch(`/api/groups/${id}`, { slackWebhookUrl: "" })}
+                onClick={() => patch(`/api/groups/${id}`, { slackWebhookUrl: "", slackChannelId: "" })}
               >
                 {t("set.slack_remove")}
               </Button>
@@ -159,6 +175,24 @@ export function SettingsScreen() {
                 }}
               >
                 {t("set.slack_connect")}
+              </Button>
+              <p>{t("set.slack_channel_help")}</p>
+              <input
+                value={channel}
+                onChange={(e) => setChannel(e.target.value)}
+                placeholder="C0123456789"
+                autoComplete="off"
+                className={inputClass}
+              />
+              <Button
+                variant="neutral"
+                className="h-12 w-full text-lg"
+                disabled={!channel}
+                onClick={async () => {
+                  if (await patch(`/api/groups/${id}`, { slackChannelId: channel.trim() })) setChannel("");
+                }}
+              >
+                {t("set.slack_channel_connect")}
               </Button>
             </>
           )}

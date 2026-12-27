@@ -17,6 +17,36 @@ Updated 27 Dec 2026, phase 5 built. One thing is left before it is done: a team 
   mock mode with curl (401 without passcode, transcript and playable signed
   URL with it, 400 for a 40-second file).
 
+## Two-way Slack (branch `feat/slack`, 27 Dec)
+
+Step 1, built, NOT yet seen in a real channel: when a team show is built
+the bot uploads the show MP3 with the summary to the group's channel (D28).
+
+- Verified by running: typecheck, lint, 138 unit tests (Slack calls with
+  `fetch` replaced), 7 row-level security tests, production build, and
+  `scripts/e2e-mock.mjs` (75 checks) against a local mock server. The
+  script's made-up channels were refused by the real Slack API, the show
+  was still built, in the channel's language too, and nothing was recorded
+  as posted.
+- Not verified: a real upload. The bot token has `channels:history`,
+  `chat:write`, `commands`, `incoming-webhook`; it lacks `files:write`, so
+  today Slack answers `missing_scope` and the code falls back to text. No
+  real channel ID has been connected. The settings screen was not opened
+  in a browser.
+- The four new interface lines and two error lines exist in English only;
+  the other ten languages fall back to English until `scripts/gen-i18n.ts`
+  is run (live, about ₹1).
+- `e2e-mock` failed once on "a second run finds nothing to do for it" and
+  passed on the rerun. Cause not proven; the likely one is another group's
+  show falling due in the shared database during the run.
+- Migration `20261227080000_slack_channel.sql` is applied to the database.
+  The deployed app on `main` ignores the two new columns.
+- This branch is one commit behind `main` (942c7ca).
+- Next: developer adds `files:write`, reinstalls the app, invites the bot
+  to a channel and connects it in settings; then a local mock build posts
+  for real (no Sarvam cost). Then a go or no-go on step 2 (a clip in the
+  channel becomes a note).
+
 ## Phases
 
 | Phase | Scope | Status |

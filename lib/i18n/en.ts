@@ -118,6 +118,11 @@ export const en = {
   "set.slack_on": "Connected. Each show's summary is posted to Slack.",
   "set.slack_connect": "Connect Slack",
   "set.slack_remove": "Disconnect Slack",
+  "set.slack_channel_help":
+    "Or, where the Tayori bot is installed: invite it to a channel, paste the channel ID, and each show is posted there as audio with its summary.",
+  "set.slack_channel_connect": "Connect channel",
+  "set.slack_channel_on": "Connected. Each show is posted to the channel as audio with its summary.",
+  "set.slack_lang": "Language of the show in Slack",
 
   "err.offline": "No connection. Check your internet and try again.",
   "err.signed_out": "This device is not signed in to Tayori any more. Open your invite link again to get back in.",
@@ -138,6 +143,8 @@ export const en = {
   "err.credits_out": "Tayori is paused because it has run out of credits.",
   "err.sarvam_down": "The voice service did not answer. Try again.",
   "err.bad_webhook": "That is not a Slack webhook address.",
+  "err.bad_channel": "Tayori could not post in that channel. Check the channel ID and invite the Tayori bot to it.",
+  "err.channel_taken": "That channel is already connected to another group.",
   "err.bad_name": "Enter your name, up to 40 characters.",
   "err.bad_group_name": "Name the group, up to 60 characters.",
   "err.bad_languages": "Pick both languages.",

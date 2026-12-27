@@ -207,8 +207,21 @@ instead of the family categories. After a team show is built,
 into four lists, and the result is stored on the episode as text and shown
 on the play screen.
 
-If the owner pasted a Slack incoming webhook in settings, the summary is
-posted to it. `lib/slack.ts` accepts only addresses of the form
+There are two ways to Slack. A team group tied to a channel
+(`group_secrets.slack_channel_id`, one group per channel) gets one message
+from the Tayori bot: the show as an MP3 in the group's Slack language
+(`groups.slack_lang`), with the summary as its comment. `lib/slack.ts`
+`uploadToChannel()` asks Slack for an upload address, sends the bytes there
+without the token, then completes the upload naming the channel. The MP3 is
+the same file the download uses (`lib/server/show.ts` `showMp3Path()`).
+`groupLanguages()` puts the Slack language first so that variant exists. If
+the audio fails, the summary is posted as text. Connecting a channel
+(`PATCH /api/groups/<id>` with `slackChannelId`) is kept only if the bot can
+post its "connected" message there. The bot token is `SLACK_BOT_TOKEN`
+(`.env.local` and Vercel env, never the browser).
+
+Otherwise, if the owner pasted a Slack incoming webhook in settings, the
+summary is posted to it as text. `lib/slack.ts` accepts only addresses of the form
 `https://hooks.slack.com/services/X/Y/Z`, so the server cannot be made to
 call anything else. The address is stored in `group_secrets`, which no
 browser can read; the group endpoint answers only `slackConnected`.
