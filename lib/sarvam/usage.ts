@@ -25,8 +25,9 @@ const supabaseStore: UsageStore = {
       since: startOfIstDay().toISOString(),
     });
     if (error) throw new Error(`usage_log read failed: ${error.message}`);
-    const spent = Number(data);
-    // An answer that is not a number must not read as "nothing spent".
+    // An answer that is not a number must not read as "nothing spent"
+    // (Number(null) is 0).
+    const spent = data === null || data === undefined ? NaN : Number(data);
     if (!Number.isFinite(spent)) throw new Error("usage_log read failed: no total");
     return spent;
   },

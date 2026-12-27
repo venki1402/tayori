@@ -29,6 +29,8 @@ export async function sarvamFetch(
         headers: { ...base.headers, "api-subscription-key": key },
         signal: AbortSignal.timeout(TIMEOUT_MS),
       });
+      // Read inside the try: the time limit also covers the body.
+      if (res.ok) return await res.json();
     } catch (err) {
       if (err instanceof Error && err.name === "TimeoutError") {
         // Given a status so that callers treat it as Sarvam being down and
@@ -37,7 +39,6 @@ export async function sarvamFetch(
       }
       throw err;
     }
-    if (res.ok) return res.json();
     if (res.status === 402) throw new CreditsExhaustedError();
     if (res.status === 429 && attempt < MAX_RETRIES) {
       await sleep(backoffMs * 2 ** attempt);

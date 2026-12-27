@@ -154,7 +154,8 @@ try {
   const dan = await member("e");
   await dan("/api/profile", json({ name: "Dan", speakLang: "en-IN", listenLang: "en-IN" }));
   await dan("/api/groups/join", json({ code }));
-  check("someone who joined after the show was built can hear it", (await dan(`/api/groups/${groupId}/show`)).body.show?.locked === false);
+  check("someone who joined after the show was built is locked too", (await dan(`/api/groups/${groupId}/show`)).body.show?.locked === true);
+  check("and a locked member cannot read a clip's text either", (await cara(`/api/groups/${groupId}/notes/${ashaClip.noteId}/text`)).status === 404);
   check("sending a note unlocks it", (await cara(`/api/groups/${groupId}/notes`, note())).status === 200 && (await cara(`/api/groups/${groupId}/show`)).body.show?.locked === false);
 
   // Streak: 2 of 3 members gave to the first show.
