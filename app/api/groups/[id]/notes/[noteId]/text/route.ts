@@ -3,6 +3,7 @@ import { isLang } from "@/lib/languages";
 import { clipText } from "@/lib/pipeline/clip-text";
 import { TRANSLATE_MAX_CHARS, translate, type Word } from "@/lib/sarvam";
 import { isUuid, membership, requireUser } from "@/lib/server/auth";
+import { latestShowFor } from "@/lib/server/show";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const maxDuration = 30;
@@ -22,18 +23,35 @@ export async function GET(
     if (!isUuid(noteId) || !(await membership(session, id))) {
       return Response.json({ error: "Not found", code: "not_found" }, { status: 404 });
     }
-    // Read as the member: row-level security hides other groups' notes.
+    // Members cannot read what was said from the database themselves, so
+    // this is read with the server's key and the rules are applied here:
+    // the note is in this group, was not removed, and was not withheld
+    // (unless it is the member's own).
+    const admin = supabaseAdmin();
     const [note, profile, cached] = await Promise.all([
-      session.db
+      admin
         .from("notes")
-        .select("transcript, words, language, clip_start, clip_end")
+        .select("user_id, safe_to_air, transcript, words, language, clip_start, clip_end")
         .eq("id", noteId)
         .eq("group_id", id)
+        .neq("status", "removed")
         .maybeSingle(),
-      session.db.from("profiles").select("listen_lang").eq("id", session.userId).single(),
-      session.db.from("note_translations").select("language, text").eq("note_id", noteId),
+      admin.from("profiles").select("listen_lang").eq("id", session.userId).single(),
+      admin.from("note_translations").select("language, text").eq("note_id", noteId),
     ]);
-    if (!note.data?.transcript) return Response.json({ error: "Not found", code: "not_found" }, { status: 404 });
+    const notFound = () => Response.json({ error: "Not found", code: "not_found" }, { status: 404 });
+    if (!note.data?.transcript) return notFound();
+    const own = note.data.user_id === session.userId;
+    if (!own) {
+      if (note.data.safe_to_air === false) return notFound();
+      // Give-to-get covers the words as well as the audio: someone else's
+      // clip can be read only by a member who may play the show it is in.
+      const show = await latestShowFor(session, id);
+      const airs =
+        show.state === "open" &&
+        show.manifest.segments.some((s) => s.type === "clip" && s.note_id === noteId);
+      if (!airs) return notFound();
+    }
 
     const original = clipText(
       note.data.transcript as string,
@@ -52,7 +70,7 @@ export async function GET(
 
     const text = await translate({ text: original, from, to }, { ref: `note:${noteId}:translate:${to}` });
     // If two listeners asked at once, the second write is simply ignored.
-    await supabaseAdmin()
+    await admin
       .from("note_translations")
       .upsert({ note_id: noteId, language: to, text }, { onConflict: "note_id,language", ignoreDuplicates: true });
     return Response.json({ text, original, translated: true });

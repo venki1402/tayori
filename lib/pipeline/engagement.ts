@@ -19,18 +19,18 @@ export function nextStreak(input: {
 
 export const isMilestone = (streak: number) => STREAK_MILESTONES.includes(streak);
 
-/** Give-to-get: may this member hear this show? */
+/**
+ * Give-to-get: may this member hear this show? Someone who joined after the
+ * show was built is locked like anyone else until they send a note. They
+ * used to be let in, but every member holds the invite link, so a locked
+ * member could join again as a new person and listen (decision D28).
+ */
 export function isUnlocked(input: {
   giveToGet: boolean;
-  /** When the member joined the group. */
-  joinedAt: string;
-  /** When the show was first built. */
-  builtAt: string;
   /** They sent a note for this show or any later one. Withheld notes count. */
   gaveSince: boolean;
 }): boolean {
   if (!input.giveToGet) return true;
-  if (new Date(input.joinedAt) > new Date(input.builtAt)) return true;
   return input.gaveSince;
 }
 

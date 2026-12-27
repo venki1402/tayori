@@ -106,12 +106,25 @@ describe("a member reads only their own groups", () => {
       const rows = await must(client.from(table).select("group_id"));
       expect(rows.map((r) => r.group_id), table).toEqual([groupId]);
     }
-    const translations = await must(client.from("note_translations").select("note_id"));
-    expect(translations.map((t) => t.note_id)).toEqual([side.a.noteId]);
-    for (const table of ["episode_variants", "listens"] as const) {
-      const rows = await must(client.from(table).select("episode_id"));
-      expect(rows.map((r) => r.episode_id), table).toEqual([episodeId]);
+    const listens = await must(client.from("listens").select("episode_id"));
+    expect(listens.map((r) => r.episode_id)).toEqual([episodeId]);
+  });
+
+  it("cannot read what was said, even in their own group", async () => {
+    // Give-to-get is applied by the server, so show content never comes
+    // straight from the database: not the manifests, not the clip text,
+    // and not the columns of a note or a show that hold words.
+    const { client } = side.a;
+    for (const table of ["episode_variants", "note_translations"] as const) {
+      const { data, error } = await client.from(table).select("*");
+      expect(error !== null || data?.length === 0, table).toBe(true);
     }
+    for (const column of ["transcript", "words", "gist_en", "audio_path", "clip_path"]) {
+      const { data, error } = await client.from("notes").select(column);
+      expect(error !== null && !data, `notes.${column}`).toBe(true);
+    }
+    const summary = await client.from("episodes").select("summary");
+    expect(summary.error !== null && !summary.data, "episodes.summary").toBe(true);
   });
 
   it("cannot read the other group even by asking for it directly", async () => {
@@ -121,7 +134,6 @@ describe("a member reads only their own groups", () => {
     expect(await must(client.from("notes").select("id").eq("group_id", other.groupId))).toEqual([]);
     expect(await must(client.from("memberships").select("user_id").eq("group_id", other.groupId))).toEqual([]);
     expect(await must(client.from("episodes").select("id").eq("group_id", other.groupId))).toEqual([]);
-    expect(await must(client.from("episode_variants").select("language").eq("episode_id", other.episodeId))).toEqual([]);
     expect(await must(client.from("profiles").select("id").eq("id", other.userId))).toEqual([]);
   });
 
@@ -144,8 +156,9 @@ describe("a member reads only their own groups", () => {
     await insert(side.b.userId, false, "theirs-withheld");
     await insert(side.b.userId, true, "theirs-fine");
     await insert(userId, false, "mine-withheld");
-    const seen = await must(client.from("notes").select("audio_path").eq("show_date", "2026-01-02"));
-    expect(seen.map((n) => n.audio_path).sort()).toEqual(["mine-withheld", "theirs-fine"]);
+    const seen = await must(client.from("notes").select("id").eq("show_date", "2026-01-02"));
+    const paths = await must(admin.from("notes").select("audio_path").in("id", seen.map((n) => n.id)));
+    expect(paths.map((n) => n.audio_path).sort()).toEqual(["mine-withheld", "theirs-fine"]);
     await must(admin.from("notes").delete().eq("group_id", groupId).eq("show_date", "2026-01-02"));
     await must(admin.from("memberships").delete().eq("group_id", groupId).eq("user_id", side.b.userId));
   });

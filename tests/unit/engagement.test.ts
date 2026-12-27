@@ -24,15 +24,12 @@ describe("group streak", () => {
 });
 
 describe("give-to-get", () => {
-  const base = { giveToGet: true, joinedAt: "2026-12-20T00:00:00Z", builtAt: "2026-12-27T00:30:00Z" };
+  const base = { giveToGet: true };
   it("unlocks for someone who sent a note for this show or since", () => {
     expect(isUnlocked({ ...base, gaveSince: true })).toBe(true);
   });
-  it("stays locked for someone who has not", () => {
+  it("stays locked for someone who has not, however recently they joined", () => {
     expect(isUnlocked({ ...base, gaveSince: false })).toBe(false);
-  });
-  it("unlocks for someone who joined after the show was built", () => {
-    expect(isUnlocked({ ...base, joinedAt: "2026-12-27T08:00:00Z", gaveSince: false })).toBe(true);
   });
   it("never locks when the group has it switched off", () => {
     expect(isUnlocked({ ...base, giveToGet: false, gaveSince: false })).toBe(true);

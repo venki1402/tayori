@@ -19,12 +19,16 @@ export function startOfIstDay(now = new Date()): Date {
 
 const supabaseStore: UsageStore = {
   async spentTodayInr() {
-    const { data, error } = await supabaseAdmin()
-      .from("usage_log")
-      .select("cost_inr")
-      .gte("created_at", startOfIstDay().toISOString());
+    // Summed in the database. Fetching the rows and adding them up here
+    // stopped counting at the Data API's limit of 1,000 rows.
+    const { data, error } = await supabaseAdmin().rpc("usage_spent_since", {
+      since: startOfIstDay().toISOString(),
+    });
     if (error) throw new Error(`usage_log read failed: ${error.message}`);
-    return (data ?? []).reduce((sum, row) => sum + Number(row.cost_inr), 0);
+    const spent = Number(data);
+    // An answer that is not a number must not read as "nothing spent".
+    if (!Number.isFinite(spent)) throw new Error("usage_log read failed: no total");
+    return spent;
   },
   async record(row) {
     const { error } = await supabaseAdmin().from("usage_log").insert(row);
