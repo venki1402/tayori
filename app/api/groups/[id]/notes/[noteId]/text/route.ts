@@ -28,16 +28,15 @@ export async function GET(
     // the note is in this group, was not removed, and was not withheld
     // (unless it is the member's own).
     const admin = supabaseAdmin();
-    const [note, profile, cached] = await Promise.all([
+    const [note, profile] = await Promise.all([
       admin
         .from("notes")
-        .select("user_id, show_date, safe_to_air, transcript, words, language, clip_start, clip_end")
+        .select("user_id, show_date, safe_to_air, transcript, words, language, clip_start, clip_end, copied_from")
         .eq("id", noteId)
         .eq("group_id", id)
         .neq("status", "removed")
         .maybeSingle(),
       admin.from("profiles").select("listen_lang").eq("id", session.userId).single(),
-      admin.from("note_translations").select("language, text").eq("note_id", noteId),
     ]);
     const notFound = () => Response.json({ error: "Not found", code: "not_found" }, { status: 404 });
     if (!note.data?.transcript) return notFound();
@@ -66,14 +65,22 @@ export async function GET(
     if (!isLang(from) || !isLang(to) || from === to) {
       return Response.json({ text: original, translated: false });
     }
-    const hit = (cached.data ?? []).find((t) => t.language === to);
-    if (hit) return Response.json({ text: hit.text, original, translated: true });
+    // A copied demo note shares its original's translations, so a clip is
+    // translated once for every visitor, not once for each copy.
+    const sourceId = (note.data.copied_from as string | null) ?? noteId;
+    const hit = await admin
+      .from("note_translations")
+      .select("text")
+      .eq("note_id", sourceId)
+      .eq("language", to)
+      .maybeSingle();
+    if (hit.data) return Response.json({ text: hit.data.text, original, translated: true });
 
-    const text = await translate({ text: original, from, to }, { ref: `note:${noteId}:translate:${to}` });
+    const text = await translate({ text: original, from, to }, { ref: `note:${sourceId}:translate:${to}` });
     // If two listeners asked at once, the second write is simply ignored.
     await admin
       .from("note_translations")
-      .upsert({ note_id: noteId, language: to, text }, { onConflict: "note_id,language", ignoreDuplicates: true });
+      .upsert({ note_id: sourceId, language: to, text }, { onConflict: "note_id,language", ignoreDuplicates: true });
     return Response.json({ text, original, translated: true });
   } catch (err) {
     return errorResponse(err);

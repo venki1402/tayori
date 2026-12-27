@@ -1,7 +1,7 @@
 import { errorResponse } from "@/lib/api-errors";
 import { MAX_UPLOAD_BYTES } from "@/lib/audio/ffmpeg";
 import { isLang } from "@/lib/languages";
-import { MAX_NOTES_PER_MEMBER_PER_SHOW } from "@/lib/limits";
+import { DEMO_NOTES_PER_SHOW, MAX_NOTES_PER_MEMBER_PER_SHOW } from "@/lib/limits";
 import { processNote } from "@/lib/pipeline/note";
 import { isUuid, membership, requireUser } from "@/lib/server/auth";
 import { openShowDate } from "@/lib/pipeline/dates";
@@ -44,14 +44,14 @@ export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]
 
     const db = supabaseAdmin();
     const [group, profile] = await Promise.all([
-      db.from("groups").select("id, type, cutoff_time, time_zone").eq("id", id).single(),
+      db.from("groups").select("id, type, cutoff_time, time_zone, demo_source").eq("id", id).single(),
       db.from("profiles").select("speak_lang").eq("id", session.userId).single(),
     ]);
     if (group.error || profile.error) throw new Error("group or profile read failed");
     const language = profile.data.speak_lang;
     if (!isLang(language)) return Response.json({ error: "Set your language first", code: "need_profile" }, { status: 409 });
 
-    const schedule = group.data as { id: string; cutoff_time: string; time_zone: string };
+    const schedule = group.data as { id: string; cutoff_time: string; time_zone: string; demo_source: string | null };
     const showDate = await currentOpenShow(schedule);
     const sent = await db
       .from("notes")
@@ -59,6 +59,13 @@ export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]
       .eq("group_id", id)
       .eq("user_id", session.userId)
       .eq("show_date", showDate);
+    // A demo copy needs no code to make, so it gets fewer notes.
+    if (group.data.demo_source && (sent.count ?? 0) >= DEMO_NOTES_PER_SHOW) {
+      return Response.json(
+        { error: `The demo takes ${DEMO_NOTES_PER_SHOW} notes for each show.`, code: "demo_notes_limit" },
+        { status: 429 },
+      );
+    }
     if ((sent.count ?? 0) >= MAX_NOTES_PER_MEMBER_PER_SHOW) {
       return Response.json({ error: "That is 10 notes for this show. More next time.", code: "notes_limit" }, { status: 429 });
     }

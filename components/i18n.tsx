@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { ApiError } from "@/lib/client/errors";
 import { hasKey, translate, type Key, type Vars } from "@/lib/i18n";
 
-const STORAGE_KEY = "tayori-lang";
+export const STORAGE_KEY = "tayori-lang";
 
 type Ctx = {
   lang: string;

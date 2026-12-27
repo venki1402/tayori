@@ -9,6 +9,8 @@ export type Group = {
   me: string;
   inviteCode: string;
   giveToGet: boolean;
+  /** A visitor's private copy of a demo group. */
+  demo: boolean;
   slackConnected: boolean;
   /** The bot posts the show's audio to a channel. */
   slackChannel: boolean;

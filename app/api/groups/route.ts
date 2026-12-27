@@ -39,7 +39,9 @@ export async function POST(request: Request) {
     const owned = await db
       .from("groups")
       .select("id", { count: "exact", head: true })
-      .eq("created_by", session.userId);
+      .eq("created_by", session.userId)
+      // Demo copies are not groups the visitor created.
+      .is("demo_source", null);
     if ((owned.count ?? 0) >= MAX_GROUPS_PER_OWNER) {
       return Response.json(
         { error: `You can create up to ${MAX_GROUPS_PER_OWNER} groups`, code: "groups_limit" },

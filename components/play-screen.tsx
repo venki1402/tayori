@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { useParams, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { GuestGate } from "@/components/guest-gate";
 import { useLang } from "@/components/i18n";
 import { Recorder, type SendResult } from "@/components/recorder";
 import { Button } from "@/components/ui/button";
-import { Notice, bigButton, linkButton, panel } from "@/components/ui/field";
-import { api, postJson } from "@/lib/client/api";
+import { Field, Notice, bigButton, inputClass, linkButton, panel } from "@/components/ui/field";
+import { api, postJson, type Me } from "@/lib/client/api";
 import type { Group } from "@/lib/client/group";
 import { hasKey } from "@/lib/i18n";
 import { LANGUAGES } from "@/lib/languages";
@@ -45,7 +46,7 @@ export function PlayScreen() {
 function Player({ wanted }: { wanted?: string }) {
   const { id } = useParams<{ id: string }>();
   const query = wanted ? `?date=${encodeURIComponent(wanted)}` : "";
-  const { t, date, problem } = useLang();
+  const { t, date, setLang, problem } = useLang();
   const [show, setShow] = useState<Show | null | undefined>(undefined);
   const [group, setGroup] = useState<Group | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -114,6 +115,28 @@ function Player({ wanted }: { wanted?: string }) {
       await load();
     } finally {
       setBusy(false);
+    }
+  }
+
+  /**
+   * Hear the same show in another language. This changes the language I
+   * listen in, exactly as the settings screen would, then loads the show
+   * again; a show that has that language answers with it.
+   */
+  async function listenIn(lang: string) {
+    audio.current?.pause();
+    setPlaying(false);
+    setCurrent(-1);
+    setTexts({});
+    setError(null);
+    try {
+      const profile = (await api<Me>("/api/me")).profile;
+      if (!profile) return;
+      await postJson("/api/profile", { ...profile, listenLang: lang });
+      setLang(lang);
+      await load();
+    } catch (err) {
+      setError(problem(err));
     }
   }
 
@@ -190,6 +213,7 @@ function Player({ wanted }: { wanted?: string }) {
   // after what it answers), no remake, no closing the next show from here.
   const earlier = !!open && !open.latest;
   const canClose = group.role === "owner" && next.noteCount > 0 && next.status !== "building";
+  const myLang = group.members.find((m) => m.id === group.me)?.listenLang ?? "en-IN";
   const languageName = LANGUAGES.find((l) => l.code === open?.lang)?.name ?? open?.lang ?? "";
   const failKey = `err.${next.failReason}`;
   const small = "min-h-12 w-full border-t-2 border-border px-4 py-3 text-left underline";
@@ -207,7 +231,24 @@ function Player({ wanted }: { wanted?: string }) {
       ) : open ? (
         <>
           <h1 className="text-3xl">{t("play.title", { date: date(open.date) })}</h1>
-          {!open.inMyLanguage ? <p>{t("play.other_lang", { language: languageName })}</p> : null}
+          {group.demo ? (
+            <Field label={t("play.listen_in")}>
+              <select
+                value={myLang}
+                onChange={(e) => listenIn(e.target.value)}
+                className={inputClass}
+              >
+                {LANGUAGES.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          ) : null}
+          {!open.inMyLanguage ? (
+            <p>{t(group.demo ? "play.demo_other_lang" : "play.other_lang", { language: languageName })}</p>
+          ) : null}
           <Button className={bigButton} onClick={toggle}>
             {playing ? t("play.pause") : current >= 0 ? t("play.continue") : t("play.play")}
           </Button>
@@ -240,7 +281,9 @@ function Player({ wanted }: { wanted?: string }) {
                   replyingTo === s.noteId ? (
                     <div className="border-t-2 border-border p-4">
                       <p className="mb-3">{t("play.reply_note", { name: s.speaker })}</p>
-                      <Recorder label={t("rec.reply")} send={(blob) => sendNote(blob, s.noteId)} />
+                      <GuestGate group={group} onNamed={load}>
+                        <Recorder label={t("rec.reply")} send={(blob) => sendNote(blob, s.noteId)} />
+                      </GuestGate>
                     </div>
                   ) : (
                     <button
@@ -284,6 +327,7 @@ function Player({ wanted }: { wanted?: string }) {
 
       {group.role === "owner" && !earlier ? (
         <div className={`${panel} flex flex-col gap-3 p-4`}>
+          {group.demo ? <p>{t("demo.hint")}</p> : null}
           <p>
             {next.noteCount === 1
               ? t("play.next_one", { date: date(next.date) })

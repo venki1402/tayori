@@ -28,7 +28,9 @@ export async function POST(request: Request) {
   const db = supabaseAdmin();
   const from = lookbackStart();
   const [groups, notes, episodes] = await Promise.all([
-    db.from("groups").select("id, cutoff_time, time_zone"),
+    // Demo templates are never built by the clock, and a visitor's copy is
+    // built only when they ask: the schedule must not spend on either.
+    db.from("groups").select("id, cutoff_time, time_zone").is("demo_key", null).is("demo_source", null),
     db.from("notes").select("group_id, show_date").eq("status", "transcribed").gte("show_date", from),
     db.from("episodes").select("group_id, show_date, status, build_count, updated_at").gte("show_date", from),
   ]);

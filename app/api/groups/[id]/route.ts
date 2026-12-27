@@ -22,12 +22,12 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
     // Everything below is read as the member, so row-level security decides.
     const group = await session.db
       .from("groups")
-      .select("id, name, type, cutoff_time, time_zone, invite_code, give_to_get, slack_lang")
+      .select("id, name, type, cutoff_time, time_zone, invite_code, give_to_get, slack_lang, demo_source")
       .eq("id", id)
       .single();
     if (group.error) throw new Error(`group read failed: ${group.error.message}`);
     const g = group.data as {
-      id: string; name: string; type: string; cutoff_time: string; time_zone: string; invite_code: string; give_to_get: boolean; slack_lang: string;
+      id: string; name: string; type: string; cutoff_time: string; time_zone: string; invite_code: string; give_to_get: boolean; slack_lang: string; demo_source: string | null;
     };
     const openShow = await currentOpenShow(g);
 
@@ -74,6 +74,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/groups/[id]"
     return Response.json({
       id: g.id,
       giveToGet: g.give_to_get,
+      // A visitor's private copy of a demo group.
+      demo: g.demo_source !== null,
       slackConnected: !!secret.data?.slack_webhook_url || !!secret.data?.slack_channel_id,
       // True when the bot posts the show's audio to a channel.
       slackChannel: !!secret.data?.slack_channel_id,

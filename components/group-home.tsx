@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import { GuestGate } from "@/components/guest-gate";
 import { useLang } from "@/components/i18n";
 import { Recorder, type SendResult } from "@/components/recorder";
 import { Notice, linkButton, panel } from "@/components/ui/field";
@@ -73,7 +74,10 @@ export function GroupHome() {
         <p className="text-xl font-heading">{open.question}</p>
       </div>
 
-      <Recorder send={send} />
+      {group.demo ? <p>{t("demo.hint")}</p> : null}
+      <GuestGate group={group} onNamed={load}>
+        <Recorder send={send} />
+      </GuestGate>
 
       {open.withheld > 0 ? <Notice>{t("group.withheld")}</Notice> : null}
 
