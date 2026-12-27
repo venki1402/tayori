@@ -6,7 +6,7 @@ branches: earlier shows (`feat/archive`) and voice notes sent from Slack
 the branch is merged and working on the live site; "If a slot is empty"
 below says where the time goes instead.
 
-The voiceover is about 170 words, with 12 seconds left silent so the show
+The voiceover is about 155 words, with 17 seconds left silent so the show
 itself is heard. That is a brisk pace. Read it against a timer before
 recording, and cut words, not beats.
 
@@ -17,7 +17,7 @@ recording, and cut words, not beats.
 | 0:00–0:08 | 8 s | A family chat full of unplayed voice notes, then the Tayori home screen | "My family speaks three languages in four cities. Nobody plays twelve voice notes. Everybody plays one show." |
 | 0:08–0:25 | 17 s | Phone 1, group home. The question of the day is visible. Tap Record, speak a short note in Telugu, tap Stop, tap Send. The transcript appears | "Each person records one note a day, in their own language. Saaras transcribes it with a time for every word. Sarvam 105B writes a one-line gist, and Prism scores how newsworthy it is and whether it is safe to air." |
 | 0:25–0:45 | 20 s | Phone 1, play screen. As the owner, tap "Close it now and make the show", then Play. Let the audio run: the host's greeting, then the real clip of the note just recorded, then the host's next line | (Let the host and the clip be heard for about 12 seconds, then:) "That was my note, in my own voice. Sarvam 105B wrote the host's script and Bulbul speaks it. Nothing is invented." |
-| 0:45–0:58 | 13 s | Phone 2, a second member of the same group whose listening language is Hindi. Same show, the host now speaks Hindi, the Telugu clip is unchanged. Tap "Read what Venki said": the clip's words appear in Hindi | "Same show, different listener. The host now speaks Hindi, the clip is still the real voice, and the host recaps it. Tap a clip and Mayura translates what was said." |
+| 0:45–0:58 | 13 s | Same phone. Open settings, change "I listen in" from Telugu to Hindi, Save. The interface turns Hindi. Back to the play screen and Play: the host now speaks Hindi, the Telugu clip is unchanged. Tap "Read what Venki said" (shown in Hindi): the clip's words appear in Hindi | "Switch my listening language to Hindi." (Let the Hindi host be heard for about 5 seconds, then:) "Same show, same real voices. Tap a clip and Mayura translates it." |
 | 0:58–1:08 | 10 s | **SLOT A: earlier shows (`feat/archive`).** Open the list of earlier shows and start one from a previous day | **SLOT A voiceover, to write when the feature lands.** About 20 words. Draft: "Every show is kept. Miss a day and yesterday's show is one tap away, still in your language." |
 | 1:08–1:18 | 10 s | **SLOT B: voice note sent from Slack (`feat/slack`).** In a Slack channel, a team member sends a voice note; it shows up in the team group as today's note | **SLOT B voiceover, to write when the feature lands.** About 20 words. Draft: "Teams do not need another app. Send the voice note from Slack and it joins tomorrow's standup show." |
 | 1:18–1:26 | 8 s | Split screen or quick cut: the team group's show is closed, and the written summary arrives in the Slack channel, sorted into done, doing, blocked and decisions | "For teams it replaces the standup. When the show is built, the written summary lands in Slack." |
@@ -42,16 +42,19 @@ retake.
    Slack incoming webhook saved in its settings for 1:18. A family group
    posts nothing to Slack.
 2. **The second language must be in the group before the show is built.** A
-   show is made only in its members' listening languages (at most three). If
-   the Hindi listener joins or switches language afterwards, they hear the
-   show in another language with a line explaining why. So: phone 2 joins
-   and sets "I listen in" to Hindi first, then phone 1 records and closes.
-3. **Use two phones, not one.** Changing your own listening language in
-   settings does not re-make a show that is already built. Cutting between
-   two members is also the honest picture of the product.
-4. **Give-to-get.** In a family group a member who has not sent a note for
-   the show gets it locked. Phone 2 must send a note too, before the close,
-   or turn give-to-get off in the group's settings.
+   show is made only in its members' listening languages (at most three),
+   and switching language does not re-make a show that is already built. So
+   a second member, on another phone or browser, joins and sets "I listen
+   in" to Hindi before the close. Without that, the switch on camera plays
+   the Telugu show again with a line saying it was made in another language.
+3. **The switch itself.** The listening language is changed under "You" in
+   the group's settings; the player then loads the Hindi show that already
+   exists. This path is read from the code (`app/api/profile/route.ts`,
+   `lib/server/show.ts`) and has not been tried on a phone. Try it once
+   before the real take. The fallback is to cut to the second member's phone.
+4. **Give-to-get does not get in the way** as long as the phone on camera
+   sent a note for the show. The second member is never shown playing it, so
+   they need not send one.
 5. **Retakes of the close.** A show can be built 4 times at most (one build
    and three remakes). After that, wait for the next show date or use a
    fresh group. A note sent after the close goes to the next day's show.

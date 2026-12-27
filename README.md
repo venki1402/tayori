@@ -73,8 +73,10 @@ Three decisions shape the rest:
   nothing is stitched unless someone asks for the MP3.
 - **One show per listening language, not per listener.** Cost grows with
   languages, at most three per group, not with people.
-- **Prism scores the English gist as well as the original words**, because
-  its documented confidence is lower on Indian-language input.
+- **Prism sees the English gist and the original words.** The gist is there
+  because Prism's documented confidence is lower on Indian-language input;
+  the original words are there because a summary can smooth over what makes
+  a note unsafe to play.
 
 The app is Next.js (App Router) on Vercel, with Supabase for the database,
 anonymous sign-in and audio storage. A member can read only their own
@@ -150,8 +152,9 @@ Needs a free [Supabase](https://supabase.com) account and the
 [Supabase CLI](https://supabase.com/docs/guides/local-development/cli/getting-started).
 
 1. Create a project. Note its project ref and database password.
-2. In the dashboard, under Authentication > Sign In / Providers, turn on
-   **Allow anonymous sign-ins**. Members sign in this way.
+2. Turn on anonymous sign-ins on the project's Authentication providers
+   page (`https://supabase.com/dashboard/project/_/auth/providers`). Members
+   sign in this way, and it was off on the project this app was built on.
 3. Fill in `.env.local`:
 
    | Variable | Value |
@@ -188,9 +191,15 @@ Needs a free [Supabase](https://supabase.com) account and the
 
    ```bash
    node_modules/ffmpeg-static/ffmpeg -f lavfi -i "sine=frequency=440:duration=5" -c:a libopus note.webm
-   SARVAM_MOCK=1 pnpm start -p 3111      # in one terminal, after pnpm build
+   pnpm build                            # again: see the note below
+   SARVAM_MOCK=1 pnpm start -p 3111      # in one terminal
    node scripts/e2e-mock.mjs http://localhost:3111 note.webm
    ```
+
+   The build from part 1 has empty Supabase settings baked into its
+   browser code (`NEXT_PUBLIC_*` values are fixed at build time), so
+   `pnpm start` needs a fresh `pnpm build` after `.env.local` is filled in.
+   `pnpm dev` does not.
 
 7. Optional, shows that build themselves at the cut-off. Deploy the app
    somewhere Supabase can reach, then run this in the Supabase SQL editor:
@@ -213,8 +222,9 @@ speech is about 80% of it.
 
 ### What was checked
 
-Part 1 was run as written from a fresh clone on 27 Dec 2026 (macOS, Node
-24.16), on a machine that already had the packages and the ffmpeg binary in
+Part 1 was run from a fresh clone on 27 Dec 2026 (macOS, Node 24.16), with
+two differences from the text: the clone was made from the local repository,
+not from GitHub, and the server ran on another port. It was on a machine that already had the packages and the ffmpeg binary in
 pnpm's cache, so the downloads themselves were not exercised. The command
 that makes `note.webm` was run too. The rest of parts 2 and 3 was not re-run
 from scratch for this README: it describes how the existing project was set

@@ -344,3 +344,18 @@ pure functions in `lib/pipeline/engagement.ts`, one test per table row.
   run on a request that never answered and was killed after 30 minutes. It
   now gives every request two minutes. The second run finished in two
   minutes.
+
+## D28. README and demo script (27 Dec 2026)
+
+- The README follows `docs/decisions.md` and the code where they differ from
+  `docs/PROJECT.md`, which is the original spec (hosting, no SDK, no jobs
+  table, 11 speak-in languages, tap to record, no weekly special).
+- Getting a judge in: a marked placeholder in the README for a demo-group
+  invite link, filled in by the developer at submission. Rejected: printing
+  the creation code or a real invite in a public repo.
+- Testing the setup steps: only the part that needs no accounts was run from
+  a fresh clone. Rejected: copying the real `.env.local` into the clone,
+  because local mock runs write to the database judges will see.
+- The demo script gives 10 seconds each to earlier shows and voice notes
+  from Slack, as marked slots, with a rule for where the time goes if a
+  branch does not land.
