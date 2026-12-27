@@ -1,9 +1,9 @@
 import { failureCode } from "@/lib/api-errors";
 import { tone } from "@/lib/audio/ffmpeg";
-import { MAX_BUILDS_PER_SHOW, MAX_LANGS_PER_GROUP } from "@/lib/limits";
+import { MAX_BUILDS_PER_SHOW, MAX_LANGS_PER_GROUP, STALE_BUILD_MS } from "@/lib/limits";
 import { LANGUAGE_NAME_EN } from "@/lib/voices";
 import type { Lang } from "@/lib/languages";
-import { SarvamError, chat, speak } from "@/lib/sarvam";
+import { CapReachedError, SarvamError, chat, speak } from "@/lib/sarvam";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 import { isMilestone, missedMembers, nextStreak } from "./engagement";
 import { addDays } from "./dates";
@@ -51,7 +51,6 @@ export type NoteRow = {
 // Chosen by ear over sarvam-105b: its spoken style is more natural (D20).
 const SCRIPT_MODEL = "sarvam-105b-conversations" as const;
 const SCRIPT_ATTEMPTS = 3;
-const STALE_BUILD_MS = 5 * 60 * 1000;
 
 function scriptSystem(language: string, groupName: string, type: GroupType): string {
   const persona = PERSONAS[type];
@@ -149,7 +148,8 @@ export async function writeScript(
     } catch (err) {
       // An answer that is not JSON (no HTTP status) counts as a bad script
       // and uses up an attempt. Anything else, such as the cap, stops here.
-      if (!(err instanceof SarvamError) || err.status !== undefined) throw err;
+      // (The cap error has no status either, so it is named.)
+      if (!(err instanceof SarvamError) || err instanceof CapReachedError || err.status !== undefined) throw err;
       reason = err.message;
       continue;
     }
@@ -218,6 +218,8 @@ export async function buildEpisode(
     .maybeSingle();
 
   let episodeId: string;
+  // True when this is a remake of a show people can already play.
+  let wasReady = false;
   if (created.data) {
     episodeId = created.data.id as string;
   } else {
@@ -245,6 +247,7 @@ export async function buildEpisode(
       .select("id");
     if (claimed.error) throw new Error(`episode claim failed: ${claimed.error.message}`);
     if ((claimed.data ?? []).length === 0) return { status: "building" };
+    wasReady = row.status === "ready";
   }
 
   const finish = (fields: Record<string, unknown>) =>
@@ -400,7 +403,9 @@ export async function buildEpisode(
     }
     return { status: "ready", reused: false, episodeId };
   } catch (err) {
-    await finish({ status: "failed", fail_reason: failureCode(err) });
+    // A remake that fails must not take away the show that was working:
+    // its variants are still stored, so it goes back to ready.
+    await finish({ status: wasReady ? "ready" : "failed", fail_reason: failureCode(err) });
     throw err;
   }
 }

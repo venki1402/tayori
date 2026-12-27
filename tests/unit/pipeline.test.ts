@@ -5,7 +5,7 @@ import { clipText } from "@/lib/pipeline/clip-text";
 import { dueShows } from "@/lib/pipeline/due";
 import { TEAM_CATEGORIES, toJudgement } from "@/lib/pipeline/judge";
 import { renderSummary } from "@/lib/pipeline/summary";
-import { isSlackWebhook } from "@/lib/slack";
+import { isSlackWebhook, slackEscape } from "@/lib/slack";
 import { hostVoice } from "@/lib/pipeline/persona";
 import { selectNotes } from "@/lib/pipeline/select";
 import { QUESTIONS, pickQuestion } from "@/lib/questions";
@@ -179,6 +179,15 @@ describe("dueShows", () => {
     expect(dueShows(input(1), now)).toHaveLength(1);
     expect(dueShows(input(2), now)).toEqual([]);
   });
+  it("picks up a build that died, once its claim is five minutes old", () => {
+    const input = (updated_at: string, count = 1) => ({
+      groups: [g1], shows: [show("g1", "2026-12-27")],
+      episodes: [{ ...episode("g1", "2026-12-27", "building", count), updated_at }],
+    });
+    expect(dueShows(input("2026-12-27T00:33:00Z"), now)).toEqual([]);
+    expect(dueShows(input("2026-12-27T00:29:00Z"), now)).toHaveLength(1);
+    expect(dueShows(input("2026-12-27T00:29:00Z", 2), now)).toEqual([]);
+  });
   it("catches up on a missed day, oldest first, and caps the run", () => {
     const groups = ["a", "b", "c", "d"].map((id) => ({ ...g1, id }));
     const shows = [show("a", "2026-12-27"), show("b", "2026-12-26"), show("c", "2026-12-27"), show("d", "2026-12-27")];
@@ -291,6 +300,11 @@ describe("team summary and Slack", () => {
     ]) {
       expect(isSlackWebhook(bad), String(bad)).toBe(false);
     }
+  });
+  it("stops a name or a note from pinging or linking in Slack", () => {
+    expect(slackEscape("<!channel>: done & <https://x.example|Reset password>")).toBe(
+      "&lt;!channel&gt;: done &amp; &lt;https://x.example|Reset password&gt;",
+    );
   });
   it("sorts a team's notes into stand-up categories", () => {
     const answers = {

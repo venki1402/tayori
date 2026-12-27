@@ -4,7 +4,8 @@ import { isLang } from "@/lib/languages";
 import { MAX_NOTES_PER_MEMBER_PER_SHOW } from "@/lib/limits";
 import { processNote } from "@/lib/pipeline/note";
 import { isUuid, membership, requireUser } from "@/lib/server/auth";
-import { currentOpenShow } from "@/lib/server/group";
+import { openShowDate } from "@/lib/pipeline/dates";
+import { closedShowDates, currentOpenShow } from "@/lib/server/group";
 import { supabaseAdmin } from "@/lib/supabase/admin";
 
 export const maxDuration = 60;
@@ -50,9 +51,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]
     const language = profile.data.speak_lang;
     if (!isLang(language)) return Response.json({ error: "Set your language first", code: "need_profile" }, { status: 409 });
 
-    const showDate = await currentOpenShow(
-      group.data as { id: string; cutoff_time: string; time_zone: string },
-    );
+    const schedule = group.data as { id: string; cutoff_time: string; time_zone: string };
+    const showDate = await currentOpenShow(schedule);
     const sent = await db
       .from("notes")
       .select("id", { count: "exact", head: true })
@@ -71,12 +71,17 @@ export async function POST(request: Request, ctx: RouteContext<"/api/groups/[id]
       language,
       replyToNoteId,
       team: group.data.type === "team",
+      // If that show was closed in the meantime, the note moves to the next.
+      currentShowDate: async () => {
+        const closed = await closedShowDates(id, showDate);
+        return closed.includes(showDate) ? openShowDate(schedule, closed) : showDate;
+      },
       audio: new Uint8Array(await file.arrayBuffer()),
     });
     return Response.json({
       transcript: result.transcript,
       clipSec: result.clipSec,
-      showDate,
+      showDate: result.showDate,
       aired: result.aired,
       // Durations only. Shown nowhere; there to diagnose a slow send.
       timings: { checks: checksMs, ...result.timings, total: Date.now() - started },

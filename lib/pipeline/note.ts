@@ -38,6 +38,8 @@ function wordList(words: Word[]): string {
 
 export type NoteResult = {
   noteId: string;
+  /** The show the note will air in, which can be later than the one asked for. */
+  showDate: string;
   transcript: string;
   clipSec: number;
   aired: boolean;
@@ -64,6 +66,12 @@ export async function processNote(input: {
   team?: boolean;
   /** Set when this note is a voice reply to an earlier clip. */
   replyToNoteId?: string | null;
+  /**
+   * Asked again just before the note is saved as usable. The show it was
+   * meant for may have closed while it was being transcribed; a note left
+   * on a closed show would never air.
+   */
+  currentShowDate?: () => Promise<string>;
   audio: Uint8Array;
 }): Promise<NoteResult> {
   const db = supabaseAdmin();
@@ -162,10 +170,13 @@ export async function processNote(input: {
       }),
     ]);
 
+    let showDate = input.showDate;
     await timed("save", async () => {
+      if (input.currentShowDate) showDate = await input.currentShowDate();
       const updated = await db
         .from("notes")
         .update({
+          show_date: showDate,
           language: isLang(transcript.language) ? transcript.language : input.language,
           transcript: transcript.text,
           words: transcript.words,
@@ -184,6 +195,7 @@ export async function processNote(input: {
 
     return {
       noteId,
+      showDate,
       transcript: transcript.text,
       clipSec: span.end - span.start,
       aired: judgement.safeToAir,

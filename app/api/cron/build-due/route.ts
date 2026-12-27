@@ -19,7 +19,8 @@ function authorised(request: Request): boolean {
  * Called every 5 minutes by pg_cron in Supabase. Finds the shows whose
  * cut-off has passed and builds them. It answers straight away and does the
  * building afterwards, because the caller only waits a few seconds. A run
- * that is cut short loses nothing: the next run finds the same shows.
+ * that is cut short leaves shows it had not started for the next run, and
+ * the one it was building is picked up again once its claim has gone stale.
  */
 export async function POST(request: Request) {
   if (!authorised(request)) return Response.json({ error: "Not allowed" }, { status: 401 });
@@ -29,7 +30,7 @@ export async function POST(request: Request) {
   const [groups, notes, episodes] = await Promise.all([
     db.from("groups").select("id, cutoff_time, time_zone"),
     db.from("notes").select("group_id, show_date").eq("status", "transcribed").gte("show_date", from),
-    db.from("episodes").select("group_id, show_date, status, build_count").gte("show_date", from),
+    db.from("episodes").select("group_id, show_date, status, build_count, updated_at").gte("show_date", from),
   ]);
   if (groups.error || notes.error || episodes.error) {
     return Response.json({ error: "Could not read the schedule" }, { status: 500 });
@@ -42,7 +43,7 @@ export async function POST(request: Request) {
   const due = dueShows({
     groups: groups.data as { id: string; cutoff_time: string; time_zone: string }[],
     shows,
-    episodes: episodes.data as { group_id: string; show_date: string; status: string; build_count: number }[],
+    episodes: episodes.data as { group_id: string; show_date: string; status: string; build_count: number; updated_at: string }[],
   });
 
   after(async () => {

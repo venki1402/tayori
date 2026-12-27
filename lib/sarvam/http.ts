@@ -2,6 +2,9 @@ import { CreditsExhaustedError, SarvamError } from "./errors";
 
 const BASE_URL = "https://api.sarvam.ai";
 const MAX_RETRIES = 2; // only for 429, so at most 3 requests per call
+// A request that never answers once held a build until the function was
+// killed, which left the show stuck. Nothing here takes this long.
+const TIMEOUT_MS = 45_000;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -19,10 +22,21 @@ export async function sarvamFetch(
 
   for (let attempt = 0; ; attempt++) {
     const base = init();
-    const res = await fetch(`${BASE_URL}${path}`, {
-      ...base,
-      headers: { ...base.headers, "api-subscription-key": key },
-    });
+    let res: Response;
+    try {
+      res = await fetch(`${BASE_URL}${path}`, {
+        ...base,
+        headers: { ...base.headers, "api-subscription-key": key },
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch (err) {
+      if (err instanceof Error && err.name === "TimeoutError") {
+        // Given a status so that callers treat it as Sarvam being down and
+        // stop, instead of as a bad answer worth another paid attempt.
+        throw new SarvamError(`Sarvam ${path} timed out`, 504);
+      }
+      throw err;
+    }
     if (res.ok) return res.json();
     if (res.status === 402) throw new CreditsExhaustedError();
     if (res.status === 429 && attempt < MAX_RETRIES) {
