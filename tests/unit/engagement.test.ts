@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isMilestone, isUnlocked, missedMembers, nextStreak } from "@/lib/pipeline/engagement";
+import { canPlay, isMilestone, isShowDate, isUnlocked, missedMembers, nextStreak, pickShow } from "@/lib/pipeline/engagement";
 
 describe("group streak", () => {
   it("grows when at least half the members sent a note", () => {
@@ -36,6 +36,48 @@ describe("give-to-get", () => {
   });
   it("never locks when the group has it switched off", () => {
     expect(isUnlocked({ ...base, giveToGet: false, gaveSince: false })).toBe(true);
+  });
+});
+
+describe("earlier shows", () => {
+  const base = { giveToGet: true, joinedAt: "2026-12-20T00:00:00Z", builtAt: "2026-12-27T00:30:00Z" };
+  const shows = [{ date: "2026-12-27" }, { date: "2026-12-26" }, { date: "2026-12-24" }];
+
+  it("locks the latest show for someone who gave nothing", () => {
+    expect(canPlay({ ...base, latest: true, gaveSince: false })).toBe(false);
+  });
+  it("opens the latest show for someone who gave for it or since", () => {
+    expect(canPlay({ ...base, latest: true, gaveSince: true })).toBe(true);
+  });
+  it("opens the latest show for someone who joined after it was built", () => {
+    expect(canPlay({ ...base, latest: true, joinedAt: "2026-12-27T08:00:00Z", gaveSince: false })).toBe(true);
+  });
+  it("opens an earlier show whether or not the member gave", () => {
+    expect(canPlay({ ...base, latest: false, gaveSince: false })).toBe(true);
+  });
+  it("opens everything when the group has give-to-get switched off", () => {
+    expect(canPlay({ ...base, giveToGet: false, latest: true, gaveSince: false })).toBe(true);
+    expect(canPlay({ ...base, giveToGet: false, latest: false, gaveSince: false })).toBe(true);
+  });
+
+  it("picks the latest show when no date is given", () => {
+    expect(pickShow(shows)).toEqual({ show: shows[0], latest: true });
+  });
+  it("still treats the latest show as the latest when asked for by date", () => {
+    expect(pickShow(shows, "2026-12-27")).toEqual({ show: shows[0], latest: true });
+  });
+  it("picks an earlier show by date", () => {
+    expect(pickShow(shows, "2026-12-24")).toEqual({ show: shows[2], latest: false });
+  });
+  it("has no show for a date that is not in the member's list", () => {
+    expect(pickShow(shows, "2026-12-25")).toBeNull();
+    expect(pickShow([], "2026-12-27")).toBeNull();
+    expect(pickShow([])).toBeNull();
+  });
+  it("accepts only real dates", () => {
+    expect(["2026-12-27", "2026-13-45", "27-12-2026", "", "latest", null].map(isShowDate)).toEqual([
+      true, false, false, false, false, false,
+    ]);
   });
 });
 
