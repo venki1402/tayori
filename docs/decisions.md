@@ -344,3 +344,30 @@ pure functions in `lib/pipeline/engagement.ts`, one test per table row.
   run on a request that never answered and was killed after 30 minutes. It
   now gives every request two minutes. The second run finished in two
   minutes.
+
+## D28. Fixes from the code review (27 Dec 2026)
+
+A read-only review in a fresh session found the problems below. The
+developer approved fixing them.
+
+- Give-to-get is enforced in the database, not only in two routes. Options:
+  a policy function that repeats the lock rule in SQL; or take show content
+  out of members' grants and read it on the server after the lock check.
+  Choice: the second. Reason: the rule stays in one place
+  (`lib/server/show.ts`), and the grants are easy to test.
+- A member who joins after a show was built is locked like anyone else.
+  This changes D26. Reason: every member holds the invite link, so a locked
+  member could join again as a new anonymous person and listen. Cost: a new
+  member must record once before hearing the latest show. What would prove
+  this wrong: new members leaving at the lock instead of recording.
+- A remake that fails keeps the old show playable.
+- The scheduler picks up a build that has been "building" for 5 minutes,
+  once.
+- Sarvam requests time out after 45 seconds.
+- Left as it was, on purpose: a note airs unchecked when Prism cannot be
+  reached (D24). The review flagged it; the developer has not changed it.
+- Not fixed: a retried build pays for host speech again (the script is
+  rewritten, so the speech cache misses); the note and group limits are
+  count-then-insert; the scheduler's note query is unpaged; a scheduled
+  build that failed twice needs the owner, and the screen has no button
+  for it; the live test scripts print gists and clip text.

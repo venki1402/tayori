@@ -1,6 +1,7 @@
 # Progress
 
 Updated 27 Dec 2026, phase 5 done: a team group posted its summary to a real Slack channel.
+Code review fixes are on branch `fix/review` (worktree `../tayori-review`), NOT merged, NOT deployed, migration NOT pushed.
 
 ## Done
 
@@ -146,6 +147,19 @@ Updated 27 Dec 2026, phase 5 done: a team group posted its summary to a real Sla
   wording of the ten generated interface languages.
 - Spend after phase 5: about ₹56. 27 Dec alone reached the ₹50 daily cap,
   so no more live calls work until midnight IST.
+
+- Review fixes (branch `fix/review`, D28), verified by running: 129 unit
+  tests, lint, typecheck. NOT run: `pnpm test:rls` (it was rewritten for
+  the new grants and fails until the migration is pushed), the mock
+  end-to-end script, a build, anything live.
+- To ship the review fixes: merge `fix/review`, then
+  `supabase db push` and push to `main` close together. Between the two,
+  either the player says there is no show (database first) or every live
+  Sarvam call fails (code first). Database first is the milder one. Then
+  run `pnpm test:rls`.
+- Not verified: that Postgres accepts the column grants together with the
+  existing policies on `notes` and `episodes`. Every column the policies
+  and the routes use is granted, but it has not been run.
 
 ## Corrections to CLAUDE.md facts
 
