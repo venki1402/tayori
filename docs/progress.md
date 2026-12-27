@@ -34,9 +34,12 @@ Earlier shows were added on branch `feat/archive` (not merged, not pushed).
 ## Next
 
 0. Earlier shows (`feat/archive`), before merging:
-   - Regenerate the dictionaries after midnight IST (today's cap is spent):
-     `ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/gen-i18n.ts`. Five new lines
-     show in English in the other ten languages until then.
+   - Dictionaries: 8 of the 50 new lines are still in English after the
+     run on 28 Dec: all five in Tamil, and `group.any_time` in Telugu,
+     Kannada and Malayalam. The model returned nothing usable for them in
+     two attempts. A second run translates only those 8
+     (`ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/gen-i18n.ts ta-IN te-IN kn-IN ml-IN`,
+     a few paise). Ask first.
    - Developer: open `/g/<id>/shows` and an earlier show on a phone. No
      screen of this change has been opened in a browser.
    - Branch `tayori-slack` has a migration numbered before the archive one
@@ -168,7 +171,10 @@ Earlier shows were added on branch `feat/archive` (not merged, not pushed).
   date, an earlier show open to a member who gave nothing, MP3 by date,
   newcomer boundary, bad dates, outsider). Both new pages answer 200.
 - Earlier shows, not verified: any screen in a browser; the deployed site;
-  the five new lines in the ten other languages.
+  the wording of the new lines in the other languages.
+- Dictionary run on 28 Dec (15 calls, ₹0.07): 42 of 50 new lines written,
+  no existing line changed. Nobody who reads these languages has reviewed
+  them. Spend so far: about ₹56.
 - The archive migration was first applied under version `20261227060000`,
   which another branch also uses; the history was repaired to
   `20261227070000`. The database itself was changed once.
