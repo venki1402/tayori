@@ -1,6 +1,6 @@
 # Progress
 
-Updated 27 Dec 2026, phase 5 built. One thing is left before it is done: a team group posting its summary to a real Slack channel.
+Updated 27 Dec 2026, phase 5 done: a team group posted its summary to a real Slack channel.
 
 ## Done
 
@@ -26,20 +26,18 @@ Updated 27 Dec 2026, phase 5 built. One thing is left before it is done: a team 
 | 2. Groups and languages | Sign-in, invites, per-language variants, cut-off schedule, clip translation | Done. Two phones in Telugu and English heard the same show in their own language; a show built itself on schedule |
 | 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Done. Verified live on the deployed site by `scripts/e2e-live.ts` (30 checks, three languages). No person has listened to the result yet |
 | 4. Engagement | Give-to-get, call-ins, streak, who we missed, clip transcripts | Done, except the weekly special (dropped, D26). Verified live by `scripts/e2e-live-engagement.ts`. No person has used the new screens yet |
-| 5. Teams and polish | Team preset, Slack summary, MP3, interface languages, error states | Built. All 11 languages verified live by `scripts/e2e-live-languages.ts` (see `docs/languages.md`). NOT done until a real Slack post is seen; no screen has been opened in a browser since the rewrite |
+| 5. Teams and polish | Team preset, Slack summary, MP3, interface languages, error states | Built. All 11 languages verified live by `scripts/e2e-live-languages.ts` (see `docs/languages.md`). Done: on 27 Dec the developer's team group posted its summary to a Slack channel (built 3 times, posted once). No screen besides that path has been checked in a browser since the rewrite |
 | 6. Ship | Demo groups, README, video, submission | Not started |
 
 ## Next
 
-1. Developer: make a Slack incoming webhook in a personal workspace, paste
-   it in a team group's settings, send notes, close the show, and see the
-   summary arrive. That finishes phase 5.
+1. In progress in separate sessions: two-way Slack (branch `feat/slack`),
+   earlier shows (branch `feat/archive`), and a read-only code review.
 2. Developer: click through every screen once (all were rewritten for
    interface languages) and read the Telugu and Hindi wording.
-3. A code review in a fresh session before shipping.
-4. Phase 6 plan: demo groups, README, video, submission.
-5. The "Test family" group can go once it has been listened to.
-6. Still open: API data retention on the Sarvam dashboard.
+3. Phase 6 plan: demo groups, README, video, submission.
+4. The "Test family" group can go once it has been listened to.
+5. Still open: API data retention on the Sarvam dashboard.
 
 ## Known problems and things not verified
 
