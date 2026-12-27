@@ -28,11 +28,18 @@ the bot uploads the show MP3 with the summary to the group's channel (D28).
   script's made-up channels were refused by the real Slack API, the show
   was still built, in the channel's language too, and nothing was recorded
   as posted.
-- Not verified: a real upload. The bot token has `channels:history`,
-  `chat:write`, `commands`, `incoming-webhook`; it lacks `files:write`, so
-  today Slack answers `missing_scope` and the code falls back to text. No
-  real channel ID has been connected. The settings screen was not opened
-  in a browser.
+- Verified in a real channel (27 Dec, `scripts/slack-post-check.mjs`, mock
+  show, no Sarvam cost): the bot's "connected" line, then one message with
+  `tayori-2026-12-28.mp3` (131 KB, 10.9 s, shown by Slack as audio) and
+  the summary as its text. Read back through the Slack API. Build and post
+  took 4.5 s. The token now has `files:write`.
+- Not verified: how it looks and plays in the Slack app (nobody has
+  looked), a live show with real speech, and the settings screen in a
+  browser. The test summary had no `&` or `<`, so escaping in a file
+  comment is still unchecked.
+- For step 2: the bot's own upload comes back as a message with no
+  subtype, a `bot_id`, and a file with `media_display_type` "audio". The
+  filter must use `bot_id`, not the subtype.
 - The four new interface lines and two error lines exist in English only;
   the other ten languages fall back to English until `scripts/gen-i18n.ts`
   is run (live, about ₹1).
@@ -53,10 +60,9 @@ the bot uploads the show MP3 with the summary to the group's channel (D28).
 - `feat/archive` changes the same MP3 route and `lib/server/show.ts`; the
   merge will conflict there.
 - This branch is one commit behind `main` (942c7ca).
-- Next: developer adds `files:write`, reinstalls the app, invites the bot
-  to a channel and connects it in settings; then a local mock build posts
-  for real (no Sarvam cost). Then a go or no-go on step 2 (a clip in the
-  channel becomes a note).
+- Next: `SLACK_BOT_TOKEN` on Vercel before this reaches `main`; connect
+  the real team group's channel in settings; then a go or no-go on step 2
+  (a clip in the channel becomes a note).
 
 ## Phases
 
