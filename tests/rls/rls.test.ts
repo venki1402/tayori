@@ -150,6 +150,43 @@ describe("a member reads only their own groups", () => {
     await must(admin.from("memberships").delete().eq("group_id", groupId).eq("user_id", side.b.userId));
   });
 
+  it("sees shows built since joining, plus the one that was the latest when they joined", async () => {
+    const { groupId } = side.a;
+    const ago = (hours: number) => new Date(Date.now() - hours * 3600_000).toISOString();
+    // B joined A's group an hour ago.
+    await must(admin.from("memberships").insert({ group_id: groupId, user_id: side.b.userId, joined_at: ago(1) }));
+    const shows = [
+      { show_date: "2026-02-01", status: "ready", created_at: ago(72) }, // long before B joined
+      { show_date: "2026-02-02", status: "ready", created_at: ago(24) }, // the latest when B joined
+      { show_date: "2026-02-03", status: "failed", created_at: ago(2) }, // before B joined, never finished
+      { show_date: "2026-02-04", status: "ready", created_at: ago(0.5) }, // after B joined
+    ];
+    const made = await must(
+      admin.from("episodes").insert(shows.map((s) => ({ ...s, group_id: groupId }))).select("id, show_date"),
+    );
+    const idOf = (day: string) => made.find((e) => e.show_date === day)!.id as string;
+    await must(admin.from("episode_variants").insert(made.map((e) => ({ episode_id: e.id, language: "hi-IN", manifest: {} }))));
+    await must(admin.from("listens").insert(made.map((e) => ({ episode_id: e.id, user_id: side.a.userId }))));
+    try {
+      const ids = made.map((e) => e.id as string);
+      const visible = ["2026-02-02", "2026-02-04"];
+      const episodes = await must(side.b.client.from("episodes").select("show_date").in("id", ids));
+      expect(episodes.map((e) => e.show_date).sort()).toEqual(visible);
+      for (const table of ["episode_variants", "listens"] as const) {
+        const rows = await must(side.b.client.from(table).select("episode_id").in("episode_id", ids));
+        expect(rows.map((r) => r.episode_id).sort(), table).toEqual(visible.map(idOf).sort());
+      }
+      // Asking for the old show by its id gives nothing, manifest included.
+      expect(await must(side.b.client.from("episodes").select("id").eq("id", idOf("2026-02-01")))).toEqual([]);
+      expect(
+        await must(side.b.client.from("episode_variants").select("manifest").eq("episode_id", idOf("2026-02-01"))),
+      ).toEqual([]);
+    } finally {
+      await admin.from("episodes").delete().in("id", made.map((e) => e.id)); // cascades
+      await admin.from("memberships").delete().eq("group_id", groupId).eq("user_id", side.b.userId);
+    }
+  });
+
   it("cannot read server-only tables", async () => {
     for (const table of ["group_secrets", "tts_cache", "usage_log", "prompt_translations"] as const) {
       const { data, error } = await side.a.client.from(table).select("*");
