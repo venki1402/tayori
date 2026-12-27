@@ -158,13 +158,20 @@ export function planCopy(
   };
 }
 
+/** Set by the seed script once a template has every show it should. */
+const READY = { demo_ready: true };
+
 /** The key a template is stored under. Mock runs never see live templates. */
 export const templateKey = (kind: string) => (isMock() ? `mock-${kind}` : kind);
 
 /** Which demos exist right now, as kinds: family, friends, team. */
 export async function availableDemos(): Promise<string[]> {
   const prefix = isMock() ? "mock-" : "";
-  const { data, error } = await supabaseAdmin().from("groups").select("demo_key").not("demo_key", "is", null);
+  const { data, error } = await supabaseAdmin()
+    .from("groups")
+    .select("demo_key")
+    .not("demo_key", "is", null)
+    .contains("settings", READY);
   if (error) throw new Error(`demo list failed: ${error.message}`);
   return (data ?? [])
     .map((g) => g.demo_key as string)
@@ -206,7 +213,12 @@ export type CopyResult = { id: string } | { refused: "no_demo" | "demo_busy" };
  */
 export async function copyDemo(kind: string, visitorId: string, now = new Date()): Promise<CopyResult> {
   const db = supabaseAdmin();
-  const template = await db.from("groups").select("id").eq("demo_key", templateKey(kind)).maybeSingle();
+  const template = await db
+    .from("groups")
+    .select("id")
+    .eq("demo_key", templateKey(kind))
+    .contains("settings", READY)
+    .maybeSingle();
   if (!template.data) return { refused: "no_demo" };
   const templateId = template.data.id as string;
 
