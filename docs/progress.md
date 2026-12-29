@@ -1,8 +1,46 @@
 # Progress
 
-Updated 27 Dec 2026, phase 5 done: a team group posted its summary to a real Slack channel.
-Earlier shows, two-way Slack and the code review fixes are merged into local `main` (worktree `../tayori-review`). NOT pushed, NOT deployed, review migration NOT pushed.
-Hear a demo is built on branch `feat/demo` (worktree `../tayori-demo`), verified in mock mode only. NOT merged, NOT deployed, live seed NOT run.
+Updated 29 Dec 2026. Everything except inbound Slack is merged into `main`, pushed and deployed: earlier shows, the bot posting a team show to Slack, the code review fixes, Hear a demo, the README and the fixes from the walkthrough. Both review migrations are applied. The three demo groups are seeded live.
+
+## 29 Dec: merge, ship and seed
+
+- Merged into `main`: `feat/archive`, `feat/slack` step 1, `fix/review`,
+  `feat/demo`, `feat/readme`. NOT merged: step 2 of Slack (a clip in the
+  channel becomes a note), two commits on `feat/slack`, never tried against
+  real Slack. Its three tables are in the database and its migration file
+  is on `main` so the history matches.
+- Decided by the developer: a newcomer is locked like anyone else (D30
+  stands); step 2 of Slack stays out of the submission; 12 visitor-built
+  shows a day.
+- From the walkthrough of 27 Dec, fixed: a silent recording is refused
+  before transcription with its own sentence; Listen is the main button on
+  the group home when a show is ready; the owner's two buttons wrap; Odia
+  dates; a "Tayori" link back to the groups on every screen but the first;
+  Play, Pause, Continue, Headline and the seconds unit in Hindi and Tamil
+  (written by hand). Not fixed: items 6, 9, 10 and 11 of that report
+  (two blue buttons in settings and while replying, settings as the landing
+  page after creating, slow checkboxes, small items).
+- Interface lines: all ten languages have 150 of 150. Nobody who reads
+  them has reviewed the new ones.
+- Verified by running on the merge: typecheck, lint, production build, 159
+  unit tests, `scripts/e2e-mock.mjs` and `scripts/e2e-demo-mock.mjs`
+  against a local mock server, and after the second migration 9 row-level
+  security tests.
+- Live seed: about ₹36 over five runs (estimate was ₹72). Two runs stopped
+  on a Supabase request that timed out and were resumed. Prism withheld two
+  notes (a joke about a boring boss, a stand-up note about a crash after
+  payment); both were reworded in `scripts/demo-content.ts`.
+- Checked on the live site as a new visitor, by script: each of the three
+  demos opens (0.4 to 2.4 s), the newest show plays in English, and the
+  family's also in Hindi and Telugu; the first host line downloads; two
+  earlier shows are listed; the team show carries its written summary.
+- Not verified: any of this in a browser or on a phone; what the shows
+  sound like; the other eight languages of the family show beyond being
+  built; a visitor recording into a copy on the live site.
+- Seen in the seeded shows: the Hindi host writes Arnab's name wrongly, and
+  the Hindi and Telugu hosts say the family is "coming" to Chennai where
+  English says "going".
+- Spend so far: about ₹103 of roughly ₹1,000.
 
 ## Hear a demo (`feat/demo`, 27 Dec)
 
@@ -150,32 +188,18 @@ the bot uploads the show MP3 with the summary to the group's channel (D29).
 | 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Done. Verified live on the deployed site by `scripts/e2e-live.ts` (30 checks, three languages). No person has listened to the result yet |
 | 4. Engagement | Give-to-get, call-ins, streak, who we missed, clip transcripts | Done, except the weekly special (dropped, D26). Verified live by `scripts/e2e-live-engagement.ts`. No person has used the new screens yet |
 | 5. Teams and polish | Team preset, Slack summary, MP3, interface languages, error states | Built. All 11 languages verified live by `scripts/e2e-live-languages.ts` (see `docs/languages.md`). Done: on 27 Dec the developer's team group posted its summary to a Slack channel (built 3 times, posted once). No screen besides that path has been checked in a browser since the rewrite |
-| 6. Ship | Demo groups, README, video, submission | Started. `README.md` and `docs/demo-script.md` drafted on branch `feat/readme`. Demo groups, the video and the submission are not done |
+| 6. Ship | Demo groups, README, video, submission | Demo groups seeded and live, README on `main`. The video and the submission are the developer's and are not done |
 
 ## Next
 
-0. Earlier shows (`feat/archive`), before merging:
-   - Dictionaries: 8 of the 50 new lines are still in English after the
-     run on 28 Dec: all five in Tamil, and `group.any_time` in Telugu,
-     Kannada and Malayalam. The model returned nothing usable for them in
-     two attempts. A second run translates only those 8
-     (`ALLOW_LIVE_SPEND=1 pnpm dlx tsx scripts/gen-i18n.ts ta-IN te-IN kn-IN ml-IN`,
-     a few paise). Ask first.
-   - Developer: open `/g/<id>/shows` and an earlier show on a phone. No
-     screen of this change has been opened in a browser.
-   - Branch `tayori-slack` has a migration numbered before the archive one
-     (`20261227060000` against `20261227070000`, already applied), so its
-     push needs `supabase db push --include-all`.
-
-1. In progress in a separate session: inbound Slack (step 2) on
-   `feat/slack`, which now sits on top of this merge.
-1a. Developer to decide: keep the newcomer lock from the review (D30), or
-   go back to D28's "a newcomer can hear the latest show".
-2. Developer: click through every screen once (all were rewritten for
-   interface languages) and read the Telugu and Hindi wording.
-3. Phase 6 plan: demo groups, README, video, submission.
-4. The "Test family" group can go once it has been listened to.
-5. Still open: API data retention on the Sarvam dashboard.
+1. Developer: open the live site on a phone, tap each demo, listen, switch
+   "Listen in", record a note and close the show.
+2. Developer: record the video from `docs/demo-script.md` and put its link
+   in `README.md`.
+3. Developer: final submission (format and time from Discord), the
+   leaderboard update for "Shipped", the product feedback form.
+4. After the hackathon: step 2 of Slack; regenerate the Slack webhook;
+   delete "Test family"; API data retention on the Sarvam dashboard.
 
 ## Known problems and things not verified
 

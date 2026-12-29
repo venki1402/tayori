@@ -142,8 +142,8 @@ export const DEMO_GROUPS: DemoGroup[] = [
     notes: [
       {
         who: "nilesh", day: 1,
-        text: "आज ऑफिसच्या मीटिंगमध्ये माझा माइक चालूच राहिला. आणि मी आईला फोनवर सांगत होतो की आमचा बॉस खूप बोअर करतो. सगळ्यांनी ऐकलं. आता उद्या ऑफिसला कसं जाऊ?",
-        en: "My mic stayed on in the office meeting today. And I was telling my mother on the phone that our boss is very boring. Everyone heard. How do I go to the office tomorrow?",
+        text: "आज ऑफिसच्या मीटिंगमध्ये माझा माइक चालूच राहिला. आणि मी आईला फोनवर सांगत होतो की आज रात्री भेंडीची भाजी कर. सगळ्यांनी ऐकलं. आता ऑफिसमध्ये सगळे मला भेंडी म्हणून हाक मारतात.",
+        en: "My mic stayed on in the office meeting today. And I was telling my mother on the phone to make okra for dinner tonight. Everyone heard. Now everyone at the office calls me Okra.",
       },
       {
         who: "bhavik", day: 1,
@@ -251,8 +251,8 @@ export const DEMO_GROUPS: DemoGroup[] = [
       },
       {
         who: "niranjan", day: 3,
-        text: "ଆଇଫୋନ୍ ଆପ୍‌ରେ ଗୋଟିଏ ବଡ଼ ସମସ୍ୟା ଅଛି। ପେମେଣ୍ଟ ପରେ ଆପ୍ ବନ୍ଦ ହୋଇଯାଉଛି। ଏହା ଠିକ୍ ନ ହେଲେ ଲଞ୍ଚ୍ କରିହେବ ନାହିଁ। ଚେତନ, ଦୟାକରି ଆଜି ଦେଖ।",
-        en: "There is a big problem in the iPhone app. The app closes after payment. We cannot launch unless this is fixed. Chetan, please look at it today.",
+        text: "ଆଇଫୋନ୍ ଆପ୍‌ରେ ଗୋଟିଏ ବଡ଼ ସମସ୍ୟା ଅଛି। ଅର୍ଡର ଦେଲା ପରେ ଆପ୍ ବନ୍ଦ ହୋଇଯାଉଛି। ଏହା ଠିକ୍ ନ ହେଲେ ଲଞ୍ଚ୍ କରିହେବ ନାହିଁ। ଚେତନ, ଦୟାକରି ଆଜି ଦେଖ।",
+        en: "There is a big problem in the iPhone app. The app closes after placing an order. We cannot launch unless this is fixed. Chetan, please look at it today.",
       },
       {
         who: "dev", day: 3,

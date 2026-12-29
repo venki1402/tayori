@@ -109,6 +109,8 @@ export function planCopy(
     build_count: MAX_BUILDS_PER_SHOW,
     // Never posted anywhere: these are someone else's seeded words.
     summary_posted_at: null,
+    // The written summary names its day in its first line.
+    summary: typeof e.summary === "string" ? e.summary.replaceAll(String(e.show_date), moved(e.show_date)) : e.summary,
     copied_from: e.id,
     created_at: builtAt.get(String(e.id))!,
     updated_at: builtAt.get(String(e.id))!,
