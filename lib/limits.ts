@@ -20,5 +20,5 @@ export const DEMO_BUILDS_PER_COPY = 2;
  * costs about ₹3 with one note of the visitor's and up to ₹4.50 with three,
  * so a full day is ₹80 to ₹110: the daily cap usually stops it first.
  */
-export const DEMO_BUILDS_PER_DAY = 25;
+export const DEMO_BUILDS_PER_DAY = 12;
 export const DEMO_COPIES_PER_DAY = 300;

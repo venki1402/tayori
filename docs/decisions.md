@@ -488,7 +488,7 @@ approved the alternative ("go ahead" on the plan and its recommendations).
 - Limits: 3 notes per show and 2 builds per copy; 25 visitor-built shows a
   day across the site; 300 copies a day. The plan priced 25 at about ₹60;
   measured line lengths make it ₹80 to ₹110, above the ₹50 daily cap,
-  which therefore stops it first. Left at 25 for the developer to decide. The per-copy numbers
+  which therefore stops it first. Lowered to 12 by the developer on 29 Dec. The per-copy numbers
   are bypassed by clearing the browser, so the site-wide ones are the real
   bound.
 - The seed runs on the developer's machine and calls `processNote` and

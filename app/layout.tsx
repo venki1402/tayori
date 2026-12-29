@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import { HomeLink } from "@/components/home-link";
@@ -27,7 +28,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col bg-background text-lg">
         <LangProvider>
-          <HomeLink />
+          <Suspense fallback={null}>
+            <HomeLink />
+          </Suspense>
           {children}
         </LangProvider>
       </body>
