@@ -26,7 +26,7 @@ Updated 29 Dec 2026. Everything except inbound Slack is merged into `main`, push
   unit tests, `scripts/e2e-mock.mjs` and `scripts/e2e-demo-mock.mjs`
   against a local mock server, and after the second migration 9 row-level
   security tests.
-- Live seed: about ₹36 over five runs (estimate was ₹72). Two runs stopped
+- Live seed: about ₹48 over five runs (estimate was ₹72). Two runs stopped
   on a Supabase request that timed out and were resumed. Prism withheld two
   notes (a joke about a boring boss, a stand-up note about a crash after
   payment); both were reworded in `scripts/demo-content.ts`.
@@ -40,7 +40,7 @@ Updated 29 Dec 2026. Everything except inbound Slack is merged into `main`, push
 - Seen in the seeded shows: the Hindi host writes Arnab's name wrongly, and
   the Hindi and Telugu hosts say the family is "coming" to Chennai where
   English says "going".
-- Spend so far: about ₹103 of roughly ₹1,000.
+- Spend so far: ₹115.65 of roughly ₹1,000 (₹49.45 on 29 Dec).
 
 ## Hear a demo (`feat/demo`, 27 Dec)
 
