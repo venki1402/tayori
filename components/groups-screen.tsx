@@ -54,6 +54,9 @@ export function GroupsScreen() {
         setLoaded(true);
       }
     })();
+    // The router keeps this screen alive while a demo is open. Leaving it
+    // clears "Opening the demo…", so the buttons are back on return.
+    return () => setOpening(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- load once; the translators change identity when the language is set
   }, []);
 
