@@ -9,6 +9,7 @@ export function failureCode(err: unknown): string {
   if (err instanceof AudioError) {
     if (err.message.includes("longer")) return "too_long";
     if (err.message.includes("large")) return "too_large";
+    if (err.message.includes("no speech")) return "no_speech";
     return "audio_bad";
   }
   if (err instanceof CapReachedError) return "cap_reached";
@@ -20,6 +21,7 @@ export function failureCode(err: unknown): string {
 const TEXT: Record<string, [string, number]> = {
   too_long: ["The recording is longer than 30 seconds.", 400],
   too_large: ["The recording is too large.", 400],
+  no_speech: ["We could not hear any words. Try again, closer to the phone.", 400],
   audio_bad: ["That recording could not be used. Try again.", 400],
   cap_reached: ["Paused: today's spending cap is reached. Try again tomorrow.", 503],
   credits_out: ["Paused: Sarvam credits have run out.", 503],

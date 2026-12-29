@@ -63,6 +63,12 @@ export function GroupHome() {
         {t("group.next_show", { date: date(open.date), time: group.cutoffTime })} {t("group.any_time")}
       </p>
 
+      {group.latestShowDate ? (
+        <Link href={`/g/${id}/play`} className={`${linkButton} h-auto min-h-20 !bg-main px-4 py-2 text-center text-xl font-heading shadow-shadow`}>
+          {t("group.listen", { date: date(group.latestShowDate) })}
+        </Link>
+      ) : null}
+
       {open.failReason ? (
         <Notice>
           {t("group.failed")} {hasKey(failKey) ? t(failKey) : t("err.unknown")}
@@ -76,16 +82,10 @@ export function GroupHome() {
 
       {group.demo ? <p>{t("demo.hint")}</p> : null}
       <GuestGate group={group} onNamed={load}>
-        <Recorder send={send} />
+        <Recorder send={send} quiet={!!group.latestShowDate} />
       </GuestGate>
 
       {open.withheld > 0 ? <Notice>{t("group.withheld")}</Notice> : null}
-
-      {group.latestShowDate ? (
-        <Link href={`/g/${id}/play`} className={linkButton}>
-          {t("group.listen", { date: date(group.latestShowDate) })}
-        </Link>
-      ) : null}
 
       {group.earlierShows > 0 ? (
         <Link href={`/g/${id}/shows`} className={linkButton}>

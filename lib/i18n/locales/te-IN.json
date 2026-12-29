@@ -73,7 +73,7 @@
   "play.pause": "పాజ్",
   "play.continue": "కొనసాగించు",
   "play.headline": "హెడ్‌లైన్",
-  "play.seconds": "{n} s",
+  "play.seconds": "{n} సెకన్లు",
   "play.read": "{name} చెప్పినది చదవండి",
   "play.reply": "{name} కి వాయిస్ ద్వారా రిప్లై ఇవ్వండి",
   "play.reply_note": "{name} కి మీరు ఇచ్చిన రిప్లై తదుపరి షోలో వస్తుంది.",

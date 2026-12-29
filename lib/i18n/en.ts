@@ -154,6 +154,7 @@ export const en = {
   "err.bad_reply": "That clip cannot be replied to.",
   "err.too_long": "The recording is longer than 30 seconds.",
   "err.too_large": "The recording is too large.",
+  "err.no_speech": "We could not hear any words. Try again, closer to the phone.",
   "err.audio_bad": "That recording could not be used. Try again.",
   "err.no_audio": "Nothing was recorded. Try again.",
   "err.cap_reached": "Tayori is paused for today because its daily limit was reached. Try again tomorrow.",

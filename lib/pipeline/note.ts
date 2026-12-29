@@ -7,6 +7,8 @@ import { pickSpan } from "./clip";
 import { NEUTRAL, judgeNote, type Judgement } from "./judge";
 
 const SILENCE_DB = -60;
+/** Mean volume below which a whole note is treated as holding no speech. Quiet speech measures about -35. */
+const QUIET_DB = -48;
 
 const GIST_SCHEMA = {
   name: "note_gist",
@@ -87,6 +89,10 @@ export async function processNote(input: {
   };
 
   const { mp3, durationSec } = await timed("convert", () => toMp3(input.audio));
+  // A recording with no sound in it is turned away before anything is paid for.
+  if ((await timed("listen", () => meanVolumeDb(new Uint8Array(mp3)))) < QUIET_DB) {
+    throw new AudioError("the recording is quiet: no speech");
+  }
   const noteId = randomUUID();
   const audioPath = `notes/${noteId}.mp3`;
 
@@ -120,7 +126,7 @@ export async function processNote(input: {
   try {
     if (heard.status === "rejected") throw heard.reason;
     const transcript = heard.value;
-    if (!transcript.text.trim()) throw new Error("empty transcript");
+    if (!transcript.text.trim()) throw new AudioError("no speech in the transcript");
 
     const gist = await timed("gist", () =>
       chat<Gist>(

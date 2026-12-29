@@ -23,6 +23,9 @@ const LangContext = createContext<Ctx | null>(null);
  * It is remembered in this browser so screens are in the right language
  * before the profile has loaded.
  */
+/** Browsers call Odia "or"; Sarvam and Tayori call it "od". */
+const browserLocale = (lang: string) => (lang === "od-IN" ? "or-IN" : lang);
+
 export function LangProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState("en-IN");
 
@@ -33,7 +36,7 @@ export function LangProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    document.documentElement.lang = lang.split("-")[0] ?? "en";
+    document.documentElement.lang = browserLocale(lang).split("-")[0] ?? "en";
   }, [lang]);
 
   const setLang = useCallback((next: string) => {
@@ -48,7 +51,7 @@ export function LangProvider({ children }: { children: ReactNode }) {
       setLang,
       t,
       date: (day) =>
-        new Date(`${day}T00:00:00Z`).toLocaleDateString(lang, { day: "numeric", month: "long", timeZone: "UTC" }),
+        new Date(`${day}T00:00:00Z`).toLocaleDateString(browserLocale(lang), { day: "numeric", month: "long", timeZone: "UTC" }),
       problem: (err) => {
         if (err instanceof ApiError) {
           const key = `err.${err.code}`;

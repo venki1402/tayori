@@ -282,7 +282,7 @@ function Player({ wanted }: { wanted?: string }) {
                     <div className="border-t-2 border-border p-4">
                       <p className="mb-3">{t("play.reply_note", { name: s.speaker })}</p>
                       <GuestGate group={group} onNamed={load}>
-                        <Recorder label={t("rec.reply")} send={(blob) => sendNote(blob, s.noteId)} />
+                        <Recorder quiet label={t("rec.reply")} send={(blob) => sendNote(blob, s.noteId)} />
                       </GuestGate>
                     </div>
                   ) : (
@@ -334,12 +334,12 @@ function Player({ wanted }: { wanted?: string }) {
               : t("play.next_many", { date: date(next.date), n: next.noteCount })}
           </p>
           {canClose ? (
-            <Button variant={open ? "neutral" : "default"} className="h-14 w-full text-lg" disabled={busy} onClick={() => build()}>
+            <Button variant={open ? "neutral" : "default"} className="h-auto min-h-14 w-full whitespace-normal py-2 text-lg" disabled={busy} onClick={() => build()}>
               {busy ? t("play.making") : t("play.close")}
             </Button>
           ) : null}
           {open && open.rebuildsLeft > 0 ? (
-            <Button variant="neutral" className="h-12 w-full text-lg" disabled={busy} onClick={() => build(open.date)}>
+            <Button variant="neutral" className="h-auto min-h-12 w-full whitespace-normal py-2 text-lg" disabled={busy} onClick={() => build(open.date)}>
               {busy ? t("play.working") : t("play.remake", { n: open.rebuildsLeft })}
             </Button>
           ) : null}

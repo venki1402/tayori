@@ -28,7 +28,10 @@ function micHelp(): Key {
 export function Recorder({
   send,
   label,
+  quiet,
 }: {
+  /** True when another button on the screen is the main action. */
+  quiet?: boolean;
   send: (blob: Blob) => Promise<SendResult>;
   /** What the start button says. Defaults to "Record". */
   label?: string;
@@ -114,7 +117,7 @@ export function Recorder({
   return (
     <div className="flex flex-col gap-6">
       {phase === "idle" || phase === "done" ? (
-        <Button className={bigButton} onClick={start}>
+        <Button variant={quiet ? "neutral" : "default"} className={bigButton} onClick={start}>
           {phase === "done" ? t("rec.another") : (label ?? t("rec.record"))}
         </Button>
       ) : null}

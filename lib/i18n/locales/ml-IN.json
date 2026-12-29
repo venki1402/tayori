@@ -73,7 +73,7 @@
   "play.pause": "പോസ്",
   "play.continue": "തുടരുക",
   "play.headline": "തലക്കെട്ട്",
-  "play.seconds": "{n} s",
+  "play.seconds": "{n} സെക്കൻഡ്",
   "play.read": "{name} പറഞ്ഞത് വായിക്കുക",
   "play.reply": "ശബ്ദത്തിലൂടെ {name} ന് മറുപടി നൽകുക",
   "play.reply_note": "{name} നുള്ള നിങ്ങളുടെ മറുപടി അടുത്ത ഷോയിൽ ഉൾപ്പെടുത്തും.",
