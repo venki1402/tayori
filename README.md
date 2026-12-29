@@ -8,7 +8,7 @@ language they chose.
 Built solo for the Sarvam AI Year-End Hackathon (25 to 30 Dec 2026).
 
 - **Live app:** https://tayori.venki.tech
-- **Demo video:** <!-- DEMO VIDEO LINK --> _to be added_
+- **Demo video:** https://tayori.venki.tech/demo.mp4 (2 min 47 s, recorded on the live site; the file is [`public/demo.mp4`](public/demo.mp4))
 - **Try it without setting anything up:** open the live app and tap "Hear a family's show". You get a private copy of a seeded group with three days of shows, in 11 languages for the newest one, and can record a note into it.
   Groups are invite-only, so the live link shows an empty home screen until
   you open an invite.

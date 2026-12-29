@@ -2,6 +2,14 @@
 
 Updated 29 Dec 2026. Everything except inbound Slack is merged into `main`, pushed and deployed: earlier shows, the bot posting a team show to Slack, the code review fixes, Hear a demo, the README and the fixes from the walkthrough. Both review migrations are applied. The three demo groups are seeded live.
 
+
+## 29 Dec, evening: browser test, demo video, submission
+
+- **Browser test on the live site, passed.** A headless Chrome at phone size, fed a spoken Hindi note through a fake microphone: open the family demo, play in English, switch to Tamil, read a clip, give a name, record, send (transcript back in 3 s), close the day (show built in 5 s, the new note as headline), then the team demo and its written summary.
+- **Bug found and fixed:** after opening a demo and coming back with the "Tayori" link, the home screen stayed on "Opening the demo…". Checked again on the live site after the deploy.
+- **Demo video:** `public/demo.mp4`, served at https://tayori.venki.tech/demo.mp4. Film of that run, caption cards, the real show audio, and narration spoken by Bulbul (`scripts/demo-voiceover.ts`, about ₹3). Nobody has listened to it: frames and loudness were checked, not the sound.
+- Not done: the visitor copies made by the test runs were left in place.
+
 ## 29 Dec: merge, ship and seed
 
 - Merged into `main`: `feat/archive`, `feat/slack` step 1, `fix/review`,
