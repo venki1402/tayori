@@ -150,7 +150,7 @@ the bot uploads the show MP3 with the summary to the group's channel (D29).
 | 3. The show gets good | Prism scoring, headline, clip selection, personas, question of the day | Done. Verified live on the deployed site by `scripts/e2e-live.ts` (30 checks, three languages). No person has listened to the result yet |
 | 4. Engagement | Give-to-get, call-ins, streak, who we missed, clip transcripts | Done, except the weekly special (dropped, D26). Verified live by `scripts/e2e-live-engagement.ts`. No person has used the new screens yet |
 | 5. Teams and polish | Team preset, Slack summary, MP3, interface languages, error states | Built. All 11 languages verified live by `scripts/e2e-live-languages.ts` (see `docs/languages.md`). Done: on 27 Dec the developer's team group posted its summary to a Slack channel (built 3 times, posted once). No screen besides that path has been checked in a browser since the rewrite |
-| 6. Ship | Demo groups, README, video, submission | Not started |
+| 6. Ship | Demo groups, README, video, submission | Started. `README.md` and `docs/demo-script.md` drafted on branch `feat/readme`. Demo groups, the video and the submission are not done |
 
 ## Next
 
@@ -331,6 +331,15 @@ the bot uploads the show MP3 with the summary to the group's channel (D29).
 - Not verified: that Postgres accepts the column grants together with the
   policies on `notes` and `episodes`. Every column the policies and the
   routes use is granted, but it has not been run.
+- README setup check (27 Dec): from a fresh clone with an empty
+  `.env.local`, install, typecheck, lint, 126 unit tests, build and a mock
+  start all worked, and `/api/health` answered. Not run from scratch: a new
+  Supabase project, the migrations, `test:rls`, `e2e-mock` and anything live.
+- README placeholders still to fill: the demo video link and a demo group
+  invite link. Without the invite, a judge on the live link cannot get in.
+- The demo script has not been timed aloud, and its two slots (earlier
+  shows, voice notes from Slack) describe features not yet on `main`.
+- The README's Mermaid diagram has not been seen rendered on GitHub.
 
 ## Corrections to CLAUDE.md facts
 
